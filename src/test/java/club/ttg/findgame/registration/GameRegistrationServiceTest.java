@@ -317,7 +317,7 @@ class GameRegistrationServiceTest {
         UUID gameId = UUID.randomUUID();
         Game game = publicGame(UUID.randomUUID(), gameId);
         when(game.getContactMessengers())
-                .thenReturn(Set.of(ContactMessenger.TELEGRAM, ContactMessenger.MIR));
+                .thenReturn(Set.of(ContactMessenger.TELEGRAM, ContactMessenger.MAX));
         when(gameRepository.findByIdAndDeletedAtIsNull(gameId)).thenReturn(Optional.of(game));
         when(registrationRepository.findByGameIdAndPlayerId(gameId, playerId))
                 .thenReturn(Optional.empty());
@@ -329,9 +329,9 @@ class GameRegistrationServiceTest {
                 });
 
         GameRegistrationResponse response = service().register(playerId, gameId, null,
-                new CreateGameRegistrationRequest(null, null, Map.of(ContactMessenger.MIR, " tasslehoff ")));
+                new CreateGameRegistrationRequest(null, null, Map.of(ContactMessenger.MAX, " tasslehoff ")));
 
-        assertThat(response.contacts()).containsExactly(Map.entry(ContactMessenger.MIR, "tasslehoff"));
+        assertThat(response.contacts()).containsExactly(Map.entry(ContactMessenger.MAX, "tasslehoff"));
     }
 
     @Test

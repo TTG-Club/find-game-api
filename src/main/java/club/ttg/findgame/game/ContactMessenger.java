@@ -8,7 +8,7 @@ public enum ContactMessenger {
     VK,
     TELEGRAM,
     DISCORD,
-    MIR;
+    MAX;
 
     /** Название для сообщений игроку. */
     public String title() {
@@ -16,7 +16,7 @@ public enum ContactMessenger {
             case VK -> "ВКонтакте";
             case TELEGRAM -> "Telegram";
             case DISCORD -> "Discord";
-            case MIR -> "Мир";
+            case MAX -> "MAX";
         };
     }
 }
