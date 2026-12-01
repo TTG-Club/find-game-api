@@ -1,5 +1,6 @@
 package club.ttg.findgame.game.api;
 
+import club.ttg.findgame.game.ContactMessenger;
 import club.ttg.findgame.game.GameCostType;
 import club.ttg.findgame.game.GameDurationType;
 import club.ttg.findgame.game.GameStatus;
@@ -102,7 +103,12 @@ public record GameResponse(
          * ли она. Без ответа к этому моменту игра отменится сама. Приходит
          * только владельцу.
          */
-        @JsonInclude(JsonInclude.Include.NON_NULL) Instant autoCancelAt
+        @JsonInclude(JsonInclude.Include.NON_NULL) Instant autoCancelAt,
+        /**
+         * Мессенджеры, один из которых игрок указывает в заявке, чтобы мастер
+         * мог с ним связаться. Пусто — контакты в заявке не нужны.
+         */
+        Set<ContactMessenger> contactMessengers
 ) {
 
     /**
@@ -118,7 +124,7 @@ public record GameResponse(
                 status, recruitmentClosed, durationType,
                 costType, visibility, null, createdAt, listPositionAt, updatedAt, deletedAt, deletionReason,
                 nextSession, myRegistrationStatus, onlinePlatform, customSystem, customGenre, hasVirtualTable,
-                priceAmount, priceCurrency, paymentType, null);
+                priceAmount, priceCurrency, paymentType, null, contactMessengers);
     }
 
     /**
@@ -134,7 +140,7 @@ public record GameResponse(
                 status, recruitmentClosed, durationType,
                 costType, visibility, inviteCode, createdAt, listPositionAt, updatedAt, deletedAt, deletionReason,
                 nextSession, myRegistrationStatus, onlinePlatform, customSystem, customGenre, hasVirtualTable,
-                priceAmount, priceCurrency, paymentType, autoCancelAt);
+                priceAmount, priceCurrency, paymentType, autoCancelAt, contactMessengers);
     }
 
     /** Дополняет карточку сведениями, загруженными одним запросом на всю страницу. */
@@ -147,6 +153,6 @@ public record GameResponse(
                 status, recruitmentClosed, durationType,
                 costType, visibility, inviteCode, createdAt, listPositionAt, updatedAt, deletedAt, deletionReason,
                 session, registrationStatus, onlinePlatform, customSystem, customGenre, hasVirtualTable,
-                priceAmount, priceCurrency, paymentType, autoCancelAt);
+                priceAmount, priceCurrency, paymentType, autoCancelAt, contactMessengers);
     }
 }

@@ -1,5 +1,6 @@
 package club.ttg.findgame.registration;
 
+import club.ttg.findgame.game.ContactMessenger;
 import club.ttg.findgame.game.Game;
 import club.ttg.findgame.game.GameNotFoundException;
 import club.ttg.findgame.game.GameRepository;
@@ -24,7 +25,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -142,7 +145,7 @@ class GameRegistrationServiceTest {
 
         GameRegistrationResponse response = service().register(
                 playerId, gameId, null,
-                new CreateGameRegistrationRequest(null, "Тассельхоф Непоседа"));
+                new CreateGameRegistrationRequest(null, "Тассельхоф Непоседа", null));
 
         assertThat(response.status()).isEqualTo(RegistrationStatus.PENDING);
         assertThat(response.characterName()).isEqualTo("Тассельхоф Непоседа");
@@ -161,7 +164,7 @@ class GameRegistrationServiceTest {
                 .thenReturn(Optional.of(registration(gameId, playerId, RegistrationStatus.PENDING)));
 
         assertThatThrownBy(() -> service().register(
-                playerId, gameId, null, new CreateGameRegistrationRequest(null, null)))
+                playerId, gameId, null, new CreateGameRegistrationRequest(null, null, null)))
                 .isInstanceOf(InvalidSessionRegistrationException.class);
 
         verify(registrationRepository, never()).saveAndFlush(any());
@@ -179,7 +182,7 @@ class GameRegistrationServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service().register(
-                playerId, gameId, null, new CreateGameRegistrationRequest(null, null)))
+                playerId, gameId, null, new CreateGameRegistrationRequest(null, null, null)))
                 .isInstanceOf(InvalidSessionRegistrationException.class)
                 .hasMessage("Игра закрыта: заявки в неё больше не принимаются");
 
@@ -197,7 +200,7 @@ class GameRegistrationServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service().register(
-                playerId, gameId, null, new CreateGameRegistrationRequest(null, null)))
+                playerId, gameId, null, new CreateGameRegistrationRequest(null, null, null)))
                 .isInstanceOf(InvalidSessionRegistrationException.class)
                 .hasMessage("Мастер закрыл набор в эту игру");
 
@@ -216,7 +219,7 @@ class GameRegistrationServiceTest {
                 .thenReturn(5L);
 
         assertThatThrownBy(() -> service().register(
-                playerId, gameId, null, new CreateGameRegistrationRequest(null, null)))
+                playerId, gameId, null, new CreateGameRegistrationRequest(null, null, null)))
                 .isInstanceOf(InvalidSessionRegistrationException.class)
                 .hasMessage("Свободных мест в игре нет");
 
@@ -235,7 +238,7 @@ class GameRegistrationServiceTest {
         when(userProfileRepository.findById(playerId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service().register(
-                playerId, gameId, null, new CreateGameRegistrationRequest(null, null)))
+                playerId, gameId, null, new CreateGameRegistrationRequest(null, null, null)))
                 .isInstanceOf(InvalidSessionRegistrationException.class)
                 .hasMessage("Чтобы подать заявку, заполните игровой профиль игрока");
 
@@ -262,9 +265,73 @@ class GameRegistrationServiceTest {
                 });
 
         GameRegistrationResponse response = service().register(
-                playerId, gameId, null, new CreateGameRegistrationRequest(null, "Лаэзель"));
+                playerId, gameId, null, new CreateGameRegistrationRequest(null, "Лаэзель", null));
 
         assertThat(response.status()).isEqualTo(RegistrationStatus.PENDING);
+    }
+
+    /** Мастер выбрал мессенджеры: без контакта в одном из них ему не связаться с игроком. */
+    @Test
+    void applicationRequiresOneOfMasterMessengers() {
+        UUID playerId = UUID.randomUUID();
+        UUID gameId = UUID.randomUUID();
+        Game game = publicGame(UUID.randomUUID(), gameId);
+        when(game.getContactMessengers())
+                .thenReturn(Set.of(ContactMessenger.TELEGRAM, ContactMessenger.VK));
+        when(gameRepository.findByIdAndDeletedAtIsNull(gameId)).thenReturn(Optional.of(game));
+        when(registrationRepository.findByGameIdAndPlayerId(gameId, playerId))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service().register(playerId, gameId, null,
+                new CreateGameRegistrationRequest(null, null, Map.of(ContactMessenger.TELEGRAM, "  "))))
+                .isInstanceOf(InvalidSessionRegistrationException.class)
+                .hasMessage("Укажите хотя бы один мессенджер для связи: ВКонтакте, Telegram");
+
+        verify(registrationRepository, never()).saveAndFlush(any());
+    }
+
+    /** Контакт в мессенджере, которого мастер не выбирал, ему ни к чему. */
+    @Test
+    void applicationRejectsMessengerMasterDidNotAskFor() {
+        UUID playerId = UUID.randomUUID();
+        UUID gameId = UUID.randomUUID();
+        Game game = publicGame(UUID.randomUUID(), gameId);
+        when(game.getContactMessengers()).thenReturn(Set.of(ContactMessenger.TELEGRAM));
+        when(gameRepository.findByIdAndDeletedAtIsNull(gameId)).thenReturn(Optional.of(game));
+        when(registrationRepository.findByGameIdAndPlayerId(gameId, playerId))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service().register(playerId, gameId, null,
+                new CreateGameRegistrationRequest(null, null, Map.of(
+                        ContactMessenger.TELEGRAM, "@tasslehoff",
+                        ContactMessenger.DISCORD, "tasslehoff"))))
+                .isInstanceOf(InvalidSessionRegistrationException.class)
+                .hasMessage("Мастер не просил указывать Discord");
+
+        verify(registrationRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void applicationKeepsContactForMaster() {
+        UUID playerId = UUID.randomUUID();
+        UUID gameId = UUID.randomUUID();
+        Game game = publicGame(UUID.randomUUID(), gameId);
+        when(game.getContactMessengers())
+                .thenReturn(Set.of(ContactMessenger.TELEGRAM, ContactMessenger.MIR));
+        when(gameRepository.findByIdAndDeletedAtIsNull(gameId)).thenReturn(Optional.of(game));
+        when(registrationRepository.findByGameIdAndPlayerId(gameId, playerId))
+                .thenReturn(Optional.empty());
+        when(registrationRepository.saveAndFlush(any(GameRegistration.class)))
+                .thenAnswer(invocation -> {
+                    GameRegistration saved = invocation.getArgument(0);
+                    saved.prePersist();
+                    return saved;
+                });
+
+        GameRegistrationResponse response = service().register(playerId, gameId, null,
+                new CreateGameRegistrationRequest(null, null, Map.of(ContactMessenger.MIR, " tasslehoff ")));
+
+        assertThat(response.contacts()).containsExactly(Map.entry(ContactMessenger.MIR, "tasslehoff"));
     }
 
     @Test
@@ -275,7 +342,7 @@ class GameRegistrationServiceTest {
         when(gameRepository.findByIdAndDeletedAtIsNull(gameId)).thenReturn(Optional.of(game));
 
         assertThatThrownBy(() -> service().register(
-                masterId, gameId, null, new CreateGameRegistrationRequest(null, null)))
+                masterId, gameId, null, new CreateGameRegistrationRequest(null, null, null)))
                 .isInstanceOf(InvalidSessionRegistrationException.class);
     }
 
@@ -574,7 +641,7 @@ class GameRegistrationServiceTest {
 
         assertThatThrownBy(() -> service().register(
                 UUID.randomUUID(), gameId, null,
-                new CreateGameRegistrationRequest(null, null)))
+                new CreateGameRegistrationRequest(null, null, null)))
                 .isInstanceOf(club.ttg.findgame.game.GameNotFoundException.class);
     }
 

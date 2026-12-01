@@ -1,5 +1,6 @@
 package club.ttg.findgame.registration;
 
+import club.ttg.findgame.game.ContactMessenger;
 import club.ttg.findgame.game.Game;
 import club.ttg.findgame.finance.GameFinanceService;
 import club.ttg.findgame.game.GameNotFoundException;
@@ -22,10 +23,12 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.time.Instant;
@@ -112,12 +115,14 @@ public class GameRegistrationService {
             throw new InvalidSessionRegistrationException(
                     "Чтобы подать заявку, заполните игровой профиль игрока");
         }
+        Map<ContactMessenger, String> contacts = resolveContacts(game, request.contacts());
 
         GameRegistration registration = new GameRegistration();
         registration.setGameId(gameId);
         registration.setPlayerId(playerId);
         registration.setCharacterSheetUrl(request.characterSheetUrl());
         registration.setCharacterName(request.characterName());
+        registration.setContacts(contacts);
         registration.setStatus(RegistrationStatus.PENDING);
 
         GameRegistration saved;
@@ -402,6 +407,41 @@ public class GameRegistrationService {
         }
     }
 
+    /**
+     * Контакты игрока для мастера. Принимаются только мессенджеры, выбранные
+     * мастером в игре, и если они выбраны, хотя бы один должен быть заполнен:
+     * иначе мастеру не через что связаться с игроком.
+     */
+    private static Map<ContactMessenger, String> resolveContacts(
+            Game game, Map<ContactMessenger, String> requested
+    ) {
+        Set<ContactMessenger> allowed = game.getContactMessengers();
+        Map<ContactMessenger, String> contacts = new EnumMap<>(ContactMessenger.class);
+
+        if (requested != null) {
+            requested.forEach((messenger, contact) -> {
+                if (messenger != null && contact != null && !contact.isBlank()) {
+                    contacts.put(messenger, contact.strip());
+                }
+            });
+        }
+
+        for (ContactMessenger messenger : contacts.keySet()) {
+            if (!allowed.contains(messenger)) {
+                throw new InvalidSessionRegistrationException(
+                        "Мастер не просил указывать " + messenger.title());
+            }
+        }
+        if (!allowed.isEmpty() && contacts.isEmpty()) {
+            throw new InvalidSessionRegistrationException(
+                    "Укажите хотя бы один мессенджер для связи: " + allowed.stream()
+                            .sorted()
+                            .map(ContactMessenger::title)
+                            .collect(Collectors.joining(", ")));
+        }
+        return contacts;
+    }
+
     private static GameRegistrationResponse toResponse(GameRegistration registration) {
         return new GameRegistrationResponse(
                 registration.getId(),
@@ -412,6 +452,8 @@ public class GameRegistrationService {
                 registration.getStatus(),
                 registration.getRejectionReason(),
                 registration.getCreatedAt(),
-                registration.getUpdatedAt());
+                registration.getUpdatedAt(),
+                registration.getContacts().isEmpty()
+                        ? Map.of() : new EnumMap<>(registration.getContacts()));
     }
 }
