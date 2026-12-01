@@ -1,6 +1,7 @@
 package club.ttg.findgame.game.api;
 
 import club.ttg.findgame.common.SiteUrl;
+import club.ttg.findgame.game.ContactMessenger;
 import club.ttg.findgame.game.GameCostType;
 import club.ttg.findgame.game.GameDurationType;
 import club.ttg.findgame.game.GameOnlinePlatform;
@@ -128,6 +129,10 @@ public record CreateGameRequest(
         @Schema(example = "RUB")
         String priceCurrency,
 
-        SessionPaymentType paymentType
+        SessionPaymentType paymentType,
+
+        @Size(max = 4)
+        @Schema(description = "Мессенджеры, один из которых игрок обязан указать в заявке; пусто — контакты в заявке не нужны", example = "[\"TELEGRAM\", \"DISCORD\"]")
+        Set<@NotNull ContactMessenger> contactMessengers
 ) {
 }

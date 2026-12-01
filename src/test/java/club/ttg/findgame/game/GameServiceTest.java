@@ -409,7 +409,7 @@ class GameServiceTest {
                 source.startingLevel(), source.crossplayAllowed(), source.requiresCompletePlayerProfile(),
                 source.durationType(), source.costType(),
                 source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
-                source.priceAmount(), source.priceCurrency(), source.paymentType());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
 
         assertThatThrownBy(() -> service.create(UUID.randomUUID(), "game-master", ACCESS_TOKEN, request))
                 .isInstanceOf(InvalidGameDetailsException.class);
@@ -429,7 +429,7 @@ class GameServiceTest {
                 source.startingLevel(), source.crossplayAllowed(), source.requiresCompletePlayerProfile(),
                 source.durationType(), source.costType(),
                 source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
-                source.priceAmount(), source.priceCurrency(), source.paymentType());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
 
         // Онлайн собирается по ссылке: адрес стола ему не нужен.
         assertThatThrownBy(() -> service.create(UUID.randomUUID(), "game-master", ACCESS_TOKEN, request))
@@ -1031,7 +1031,7 @@ class GameServiceTest {
                 source.durationType(),
                 source.costType(), source.visibility(), source.onlinePlatform(),
                 source.customSystem(), source.customGenre(),
-                source.priceAmount(), source.priceCurrency(), source.paymentType());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
     }
 
     @Test
@@ -1061,7 +1061,7 @@ class GameServiceTest {
                 source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
                 true, source.durationType(), source.costType(), source.visibility(), source.onlinePlatform(),
                 source.customSystem(), source.customGenre(),
-                source.priceAmount(), source.priceCurrency(), source.paymentType());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
 
         GameResponse response = service().create(
                 UUID.randomUUID(), "game-master", ACCESS_TOKEN, request);
@@ -1102,7 +1102,7 @@ class GameServiceTest {
                 source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
                 source.requiresCompletePlayerProfile(), source.durationType(), GameCostType.FREE,
                 source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
-                source.priceAmount(), source.priceCurrency(), source.paymentType());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
 
         assertThatThrownBy(() -> service().create(UUID.randomUUID(), "game-master", ACCESS_TOKEN, request))
                 .isInstanceOf(InvalidGameDetailsException.class);
@@ -1158,7 +1158,7 @@ class GameServiceTest {
                 source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
                 source.requiresCompletePlayerProfile(), source.durationType(), source.costType(),
                 source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
-                amount, currency, paymentType);
+                amount, currency, paymentType, source.contactMessengers());
     }
 
     /** Правка платной игры с заданной ценой: остальное совпадает с игрой. */
@@ -1173,7 +1173,44 @@ class GameServiceTest {
                 source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
                 source.requiresCompletePlayerProfile(), source.durationType(), GameCostType.PAID,
                 source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
-                amount, currency, paymentType);
+                amount, currency, paymentType, source.contactMessengers());
+    }
+
+    @Test
+    void createsGameWithContactMessengers() {
+        when(repository.save(any(Game.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        CreateGameRequest source = request(3, 5, GameVisibility.PUBLIC);
+        CreateGameRequest request = new CreateGameRequest(
+                source.title(), source.system(), source.imageUrl(), source.virtualTableUrl(),
+                source.masterChatUrl(), source.gameChatUrl(), source.genres(),
+                source.description(), source.requirements(), source.allowedSources(), source.type(),
+                source.city(), source.venue(), source.playersToStart(), source.maxPlayers(),
+                source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
+                source.requiresCompletePlayerProfile(), source.durationType(), source.costType(),
+                source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
+                source.priceAmount(), source.priceCurrency(), source.paymentType(),
+                Set.of(ContactMessenger.TELEGRAM, ContactMessenger.DISCORD));
+
+        GameResponse response = service().create(
+                UUID.randomUUID(), "game-master", ACCESS_TOKEN, request);
+
+        assertThat(response.contactMessengers())
+                .containsExactlyInAnyOrder(ContactMessenger.TELEGRAM, ContactMessenger.DISCORD);
+    }
+
+    @Test
+    void updateFromOldClientPreservesContactMessengers() {
+        UUID masterId = UUID.randomUUID();
+        UUID gameId = UUID.randomUUID();
+        Game game = editableGame(gameId, masterId);
+        game.setContactMessengers(Set.of(ContactMessenger.VK));
+        when(repository.findByIdForUpdate(gameId)).thenReturn(Optional.of(game));
+        when(repository.save(game)).thenReturn(game);
+
+        GameResponse response = service().update(
+                masterId, "game-master", gameId, updateRequest());
+
+        assertThat(response.contactMessengers()).containsExactly(ContactMessenger.VK);
     }
 
     @Test
@@ -1242,7 +1279,7 @@ class GameServiceTest {
                 null,
                 GameDurationType.CAMPAIGN,
                 GameCostType.FREE,
-                GameVisibility.PUBLIC, platform, null, null, null, null, null);
+                GameVisibility.PUBLIC, platform, null, null, null, null, null, null);
     }
 
     private Game raisableGame(UUID masterId, Instant listPositionAt) {
@@ -1264,7 +1301,7 @@ class GameServiceTest {
                 source.crossplayAllowed(), source.requiresCompletePlayerProfile(), source.durationType(),
                 source.costType(), source.visibility(), source.onlinePlatform(),
                 source.customSystem(), source.customGenre(),
-                source.priceAmount(), source.priceCurrency(), source.paymentType());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
     }
 
     private CreateGameRequest withSystem(CreateGameRequest source, String system) {
@@ -1276,7 +1313,7 @@ class GameServiceTest {
                 source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
                 source.requiresCompletePlayerProfile(), source.durationType(), source.costType(),
                 source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
-                source.priceAmount(), source.priceCurrency(), source.paymentType());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
     }
 
     private CreateGameRequest withOwnSystemAndGenre(
@@ -1289,7 +1326,7 @@ class GameServiceTest {
                 source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
                 source.requiresCompletePlayerProfile(), source.durationType(), source.costType(),
                 source.visibility(), source.onlinePlatform(), customSystem, customGenre,
-                source.priceAmount(), source.priceCurrency(), source.paymentType());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
     }
 
     private CreateGameRequest request(int playersToStart, int maxPlayers, GameVisibility visibility) {
@@ -1323,7 +1360,7 @@ class GameServiceTest {
                 GameDurationType.CAMPAIGN,
                 GameCostType.PAID,
                 visibility, platform, null, null,
-                new BigDecimal("1500.00"), "RUB", SessionPaymentType.PREPAYMENT
+                new BigDecimal("1500.00"), "RUB", SessionPaymentType.PREPAYMENT, null
         );
     }
 }

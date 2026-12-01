@@ -55,7 +55,7 @@ class GameRegistrationControllerSecurityTest {
         UUID registrationId = UUID.randomUUID();
         when(service.findOwn(playerId, gameId, inviteCode)).thenReturn(Optional.of(
                 new GameRegistrationResponse(registrationId, gameId, playerId, null, "Следопыт",
-                        RegistrationStatus.PENDING, null, Instant.now(), Instant.now())));
+                        RegistrationStatus.PENDING, null, Instant.now(), Instant.now(), null)));
         mockMvc.perform(get("/api/v1/games/{gameId}/registrations/me", gameId)
                         .param("inviteCode", inviteCode.toString())
                         .header("Authorization", "Bearer " + token(playerId)))

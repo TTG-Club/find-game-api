@@ -205,6 +205,9 @@ public class GameService {
         if (request.requiresCompletePlayerProfile() != null) {
             game.setRequiresCompletePlayerProfile(request.requiresCompletePlayerProfile());
         }
+        if (request.contactMessengers() != null) {
+            game.setContactMessengers(request.contactMessengers());
+        }
         applyVisibilityChange(game, previousVisibility);
         game.markActive(Instant.now());
 

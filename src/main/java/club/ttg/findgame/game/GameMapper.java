@@ -56,6 +56,8 @@ public interface GameMapper {
     @Mapping(target = "autoCancelAt", ignore = true)
     @Mapping(target = "onlinePlatform", ignore = true)
     @Mapping(target = "requiresCompletePlayerProfile", ignore = true)
+    // Старый клиент поле не присылает: сервис сохраняет выбранные мессенджеры.
+    @Mapping(target = "contactMessengers", ignore = true)
     @Mapping(target = "genres", ignore = true)
     @Mapping(target = "customSystem", ignore = true)
     @Mapping(target = "customGenre", ignore = true)

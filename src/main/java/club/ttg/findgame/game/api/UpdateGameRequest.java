@@ -1,6 +1,7 @@
 package club.ttg.findgame.game.api;
 
 import club.ttg.findgame.common.SiteUrl;
+import club.ttg.findgame.game.ContactMessenger;
 import club.ttg.findgame.game.GameCostType;
 import club.ttg.findgame.game.GameDurationType;
 import club.ttg.findgame.game.GameOnlinePlatform;
@@ -110,6 +111,10 @@ public record UpdateGameRequest(
         @Pattern(regexp = "[A-Z]{3}", message = "должно содержать трёхбуквенный код валюты ISO 4217")
         @Schema(example = "RUB")
         String priceCurrency,
-        SessionPaymentType paymentType
+        SessionPaymentType paymentType,
+
+        @Size(max = 4)
+        @Schema(description = "Мессенджеры, один из которых игрок обязан указать в заявке; без значения сохраняются текущие, пустой список снимает требование", example = "[\"TELEGRAM\", \"DISCORD\"]")
+        Set<@NotNull ContactMessenger> contactMessengers
 ) {
 }

@@ -128,6 +128,16 @@ public class Game {
     @Column(name = "requires_complete_player_profile", nullable = false)
     private boolean requiresCompletePlayerProfile;
 
+    /**
+     * Мессенджеры, через которые мастер готов связаться с игроком. Когда они
+     * выбраны, игрок указывает в заявке хотя бы один из них.
+     */
+    @ElementCollection
+    @CollectionTable(name = "game_contact_messengers", joinColumns = @JoinColumn(name = "game_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "messenger", nullable = false, length = 20)
+    private Set<ContactMessenger> contactMessengers = new LinkedHashSet<>();
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private GameStatus status;
@@ -226,6 +236,11 @@ public class Game {
 
     public void setAllowedSources(Set<String> allowedSources) {
         this.allowedSources = allowedSources == null ? new LinkedHashSet<>() : new LinkedHashSet<>(allowedSources);
+    }
+
+    public void setContactMessengers(Set<ContactMessenger> contactMessengers) {
+        this.contactMessengers = contactMessengers == null
+                ? new LinkedHashSet<>() : new LinkedHashSet<>(contactMessengers);
     }
 
     public void setGenres(Set<Genre> genres) {

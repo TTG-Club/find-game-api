@@ -1,10 +1,16 @@
 package club.ttg.findgame.registration;
 
+import club.ttg.findgame.game.ContactMessenger;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
+import jakarta.persistence.MapKeyEnumerated;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -14,6 +20,9 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -47,6 +56,17 @@ public class GameRegistration {
     @Column(name = "character_name", length = 100)
     private String characterName;
 
+    /**
+     * Как связаться с игроком: ник или ссылка в каждом указанном мессенджере.
+     * Видят их только сам игрок и мастер игры.
+     */
+    @ElementCollection
+    @CollectionTable(name = "game_registration_contacts", joinColumns = @JoinColumn(name = "registration_id"))
+    @MapKeyEnumerated(EnumType.STRING)
+    @MapKeyColumn(name = "messenger", length = 20)
+    @Column(name = "contact", nullable = false, length = 200)
+    private Map<ContactMessenger, String> contacts = new LinkedHashMap<>();
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private RegistrationStatus status;
@@ -70,6 +90,11 @@ public class GameRegistration {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    public void setContacts(Map<ContactMessenger, String> contacts) {
+        this.contacts = contacts == null || contacts.isEmpty()
+                ? new LinkedHashMap<>() : new LinkedHashMap<>(new EnumMap<>(contacts));
+    }
 
     @PrePersist
     void prePersist() {

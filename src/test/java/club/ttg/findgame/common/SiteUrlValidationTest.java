@@ -79,7 +79,7 @@ class SiteUrlValidationTest {
     })
     void acceptsCharacterSheetOfSiteAndOutside(String sheetUrl) {
         assertThat(validator.validateProperty(
-                new CreateGameRegistrationRequest(sheetUrl, null), "characterSheetUrl"))
+                new CreateGameRegistrationRequest(sheetUrl, null, null), "characterSheetUrl"))
                 .isEmpty();
     }
 
@@ -87,7 +87,7 @@ class SiteUrlValidationTest {
     void allowsApplicationWithNameInsteadOfSheet() {
         // Листа на сайте может и не быть: игрок называет персонажа словами.
         CreateGameRegistrationRequest request =
-                new CreateGameRegistrationRequest(null, "Тассельхоф Непоседа");
+                new CreateGameRegistrationRequest(null, "Тассельхоф Непоседа", null);
 
         assertThat(validator.validate(request)).isEmpty();
     }
@@ -101,7 +101,7 @@ class SiteUrlValidationTest {
                 "Проклятие Страда", "DND_2024", imageUrl, null, null, null, null,
                 "Описание", "Требования", null, GameType.ONLINE, null, null,
                 3, 5, null, null, 1, true, false,
-                GameDurationType.CAMPAIGN, GameCostType.FREE, GameVisibility.PUBLIC, null, null, null, null, null, null);
+                GameDurationType.CAMPAIGN, GameCostType.FREE, GameVisibility.PUBLIC, null, null, null, null, null, null, null);
     }
 
     private static UpdateGameRequest update(String imageUrl) {
@@ -109,6 +109,6 @@ class SiteUrlValidationTest {
                 "Проклятие Страда", "DND_2024", imageUrl, null, null, null, null,
                 "Описание", "Требования", null, GameType.ONLINE, null, null,
                 3, 5, null, null, 1, true, false,
-                GameDurationType.CAMPAIGN, GameCostType.FREE, GameVisibility.PUBLIC, null, null, null, null, null, null);
+                GameDurationType.CAMPAIGN, GameCostType.FREE, GameVisibility.PUBLIC, null, null, null, null, null, null, null);
     }
 }
