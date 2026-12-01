@@ -36,7 +36,7 @@ class PublicationRulesTest {
     }
 
     @Test void discordAcknowledgementsAndRateLimit() {
-        DiscordWebhookClient client = new DiscordWebhookClient(mapper);
+        DiscordWebhookClient client = new DiscordWebhookClient(mapper, DiscordWebhookClient.DEFAULT_API_URL);
         Instant now = Instant.parse("2026-09-17T10:00:00Z");
         assertThat(client.interpret(200, "{\"id\":\"123456789012345678\"}", now).status()).isEqualTo("SENT");
         assertThat(client.interpret(200, "{}", now).status()).isEqualTo("UNKNOWN");

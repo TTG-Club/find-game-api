@@ -103,6 +103,8 @@ discord-publications:
   site-url: ${DISCORD_PUBLICATION_SITE_URL:https://new.ttg.club}
   # Сайты, с которых разрешено брать картинки каналов, кроме site-url: у стендов отдельные хранилища.
   image-hosts: ${PUBLICATION_IMAGE_HOSTS:}
+  # Адрес Discord: с сервера в России discord.com недоступен — указывается прокси (тот же Worker, что у core-api).
+  api-url: ${DISCORD_API_URL:https://discord.com}
 
 # Тот же бот, что в core-api; ID каналов задаются через админку и шифруются в базе.
 telegram:

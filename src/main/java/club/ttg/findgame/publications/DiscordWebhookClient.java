@@ -2,6 +2,7 @@ package club.ttg.findgame.publications;
 
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -15,22 +16,45 @@ import static club.ttg.findgame.publications.PublicationModels.*;
 /** Отправляет сообщение без перенаправлений и без утечки URL в исключения. */
 @Component
 public class DiscordWebhookClient {
+    static final String DEFAULT_API_URL = "https://discord.com";
+
     private final ObjectMapper mapper;
     private final HttpClient client;
+    private final String apiUrl;
 
-    /** Использует JSON-кодек приложения. */
+    /**
+     * Использует JSON-кодек приложения. Адрес Discord настраивается: с сервера в России
+     * discord.com недоступен, и запросы идут через пересылающий прокси. В админке
+     * по-прежнему хранится обычная ссылка на вебхук discord.com — при отправке
+     * подменяется только начало адреса.
+     */
     @Autowired
-    public DiscordWebhookClient(ObjectMapper mapper) {
+    public DiscordWebhookClient(ObjectMapper mapper,
+                                @Value("${discord-publications.api-url:" + DEFAULT_API_URL + "}") String apiUrl) {
         this(mapper, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
-                .followRedirects(HttpClient.Redirect.NEVER).build());
+                .followRedirects(HttpClient.Redirect.NEVER).build(), apiUrl);
     }
 
     /** Позволяет проверить настоящий HTTP-запрос без обращения к Discord. */
-    DiscordWebhookClient(ObjectMapper mapper, HttpClient client) { this.mapper = mapper; this.client = client; }
+    DiscordWebhookClient(ObjectMapper mapper, HttpClient client) { this(mapper, client, DEFAULT_API_URL); }
+
+    /** Позволяет проверить настоящий HTTP-запрос к другому адресу Discord. */
+    DiscordWebhookClient(ObjectMapper mapper, HttpClient client, String apiUrl) {
+        this.mapper = mapper;
+        this.client = client;
+        String url = apiUrl == null || apiUrl.isBlank() ? DEFAULT_API_URL : apiUrl.trim();
+        this.apiUrl = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+    }
+
+    /** Адрес отправки: вебхук discord.com, у которого начало заменено на настроенный адрес Discord. */
+    String target(String webhookUrl) {
+        String prefix = DEFAULT_API_URL + "/";
+        return webhookUrl.startsWith(prefix) ? apiUrl + "/" + webhookUrl.substring(prefix.length()) : webhookUrl;
+    }
 
     /** Запрашивает подтверждение доставки; неоднозначный исход не повторяется автоматически. */
     Outcome send(String webhookUrl, Map<String, Object> payload, ImageFile image) {
-        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(webhookUrl + "?wait=true")).timeout(Duration.ofSeconds(15));
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(target(webhookUrl) + "?wait=true")).timeout(Duration.ofSeconds(15));
         if (image == null) {
             builder.header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload)));

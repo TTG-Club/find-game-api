@@ -144,6 +144,17 @@ class PublicationImageTest {
         assertThat(parts.get("files[0]").data()).isEqualTo(IMAGE.data());
     }
 
+    /** С сервера в России discord.com недоступен: вебхук отправляется через прокси, путь и токен сохраняются. */
+    @Test void discordSendsThroughConfiguredProxy() throws Exception {
+        HttpClient http = mock(HttpClient.class);
+        HttpResponse<String> response = response(200, "{\"id\":\"123456789012345678\"}");
+        when(http.send(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any())).thenReturn(response);
+        DiscordWebhookClient client = new DiscordWebhookClient(mapper, http, "https://proxy.example.dev/");
+        String path = "/api/webhooks/123456789012345678/" + "a".repeat(60);
+        assertThat(client.send("https://discord.com" + path, Map.of("content", "Подборка"), null).status()).isEqualTo("SENT");
+        assertThat(captured(http).getFirst().uri().toString()).isEqualTo("https://proxy.example.dev" + path + "?wait=true");
+    }
+
     /** Telegram получает фото методом sendPhoto с подписью; ID чата идёт в теле, а не в адресе. */
     @Test void telegramSendsPhotoWithCaption() throws Exception {
         HttpClient http = mock(HttpClient.class);
