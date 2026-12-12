@@ -161,6 +161,21 @@ class GameJoinByLinkTest {
         verify(notificationService, never()).notifyUser(any(), any(), any(), any(), any(), any(), any());
     }
 
+    /** Пока набор закрыт, ссылка не пускает в игру. */
+    @Test
+    void joinRejectedWhenRecruitmentClosed() {
+        Game game = game(GameVisibility.PUBLIC, joinCode);
+        when(game.isRecruitmentClosed()).thenReturn(true);
+        when(gameRepository.findByIdForUpdate(gameId)).thenReturn(Optional.of(game));
+        when(registrationRepository.findByGameIdAndPlayerId(gameId, playerId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service().joinByLink(playerId, gameId, joinCode))
+                .isInstanceOf(InvalidSessionRegistrationException.class)
+                .hasMessageContaining("закрыл набор");
+
+        verify(registrationRepository, never()).saveAndFlush(any());
+    }
+
     /** Отклонённую мастером заявку ссылка не обходит. */
     @Test
     void joinDoesNotBypassRejection() {
