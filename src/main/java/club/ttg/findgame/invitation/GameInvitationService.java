@@ -1,5 +1,6 @@
 package club.ttg.findgame.invitation;
 
+import club.ttg.findgame.account.AuthAccountClient;
 import club.ttg.findgame.game.Game;
 import club.ttg.findgame.game.GameNotFoundException;
 import club.ttg.findgame.game.GameRepository;
@@ -48,6 +49,7 @@ public class GameInvitationService {
     private final GameRegistrationService registrationService;
     private final NotificationService notificationService;
     private final ApplicationEventPublisher events;
+    private final AuthAccountClient accountClient;
 
     public GameInvitationService(
             GameInvitationRepository repository,
@@ -55,7 +57,8 @@ public class GameInvitationService {
             GameRegistrationRepository registrationRepository,
             GameRegistrationService registrationService,
             NotificationService notificationService,
-            ApplicationEventPublisher events
+            ApplicationEventPublisher events,
+            AuthAccountClient accountClient
     ) {
         this.repository = repository;
         this.gameRepository = gameRepository;
@@ -63,6 +66,7 @@ public class GameInvitationService {
         this.registrationService = registrationService;
         this.notificationService = notificationService;
         this.events = events;
+        this.accountClient = accountClient;
     }
 
     /**
@@ -113,8 +117,12 @@ public class GameInvitationService {
             if (repository.existsByGameIdAndEmailAndStatus(gameId, email, InvitationStatus.PENDING)) {
                 throw new InvalidInvitationException("На %s приглашение уже отправлено".formatted(email));
             }
+            if (repository.existsByGameIdAndEmailAndStatus(gameId, email, InvitationStatus.DECLINED)) {
+                throw declinedEmail(email);
+            }
             invitations.add(GameInvitation.forEmail(gameId, email));
         }
+        requireNotDeclinedUnderOtherAddress(gameId, playerIds, emails);
 
         List<GameInvitation> saved = repository.saveAllAndFlush(invitations);
         game.markActive(Instant.now());
@@ -297,7 +305,12 @@ public class GameInvitationService {
         return invitation;
     }
 
-    /** Игрока сайта зовут, если он ещё не в игре и его не звали раньше. */
+    /**
+     * Игрока сайта зовут, если он ещё не в игре, его приглашение не ждёт
+     * ответа и он не отказывался от приглашения в эту игру: отказ окончателен,
+     * чтобы приглашениями нельзя было донимать игрока. Сам подать заявку
+     * отказавшийся по-прежнему может.
+     */
     private void requireInvitablePlayer(Game game, UUID playerId) {
         if (game.getMasterId().equals(playerId)) {
             throw new InvalidInvitationException("Себя в свою игру не зовут");
@@ -309,6 +322,51 @@ public class GameInvitationService {
         if (repository.existsByGameIdAndPlayerIdAndStatus(game.getId(), playerId, InvitationStatus.PENDING)) {
             throw new InvalidInvitationException("Этого игрока уже позвали, он ещё не ответил");
         }
+        if (repository.existsByGameIdAndPlayerIdAndStatus(game.getId(), playerId, InvitationStatus.DECLINED)) {
+            throw declinedPlayer();
+        }
+    }
+
+    /**
+     * Отказ действует на человека, а не на способ, которым его звали: игрок
+     * мог отклонить письмо по ссылке, не входя на сайт, и тогда приглашение
+     * знает только адрес. Поэтому владельца ника сверяем с адресами, с
+     * которых отказались, а адрес — с отказавшимися игроками. Сверку делает
+     * auth-service: почта пользователей сюда не приходит. В неё ходим, только
+     * если в игре вообще был такой отказ.
+     */
+    private void requireNotDeclinedUnderOtherAddress(UUID gameId, Set<UUID> playerIds, Set<String> emails) {
+        if (!playerIds.isEmpty()) {
+            List<String> declinedEmails = repository.findDeclinedEmails(gameId);
+
+            if (!declinedEmails.isEmpty()) {
+                for (UUID playerId : playerIds) {
+                    if (accountClient.anyEmailMatches(List.of(playerId), declinedEmails)) {
+                        throw declinedPlayer();
+                    }
+                }
+            }
+        }
+        if (!emails.isEmpty()) {
+            List<UUID> declinedPlayerIds = repository.findDeclinedPlayerIds(gameId);
+
+            if (!declinedPlayerIds.isEmpty()) {
+                for (String email : emails) {
+                    if (accountClient.anyEmailMatches(declinedPlayerIds, List.of(email))) {
+                        throw declinedEmail(email);
+                    }
+                }
+            }
+        }
+    }
+
+    private static InvalidInvitationException declinedPlayer() {
+        return new InvalidInvitationException("Игрок отказался от приглашения в эту игру — позвать снова нельзя");
+    }
+
+    private static InvalidInvitationException declinedEmail(String email) {
+        return new InvalidInvitationException(
+                "С %s от приглашения в эту игру уже отказались — позвать снова нельзя".formatted(email));
     }
 
     private Game ownGameForUpdate(UUID masterId, UUID gameId) {
