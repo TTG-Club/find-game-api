@@ -55,6 +55,20 @@ public class GameRegistrationController {
         return service.register(userId(jwt), gameId, inviteCode, request);
     }
 
+    @PostMapping("/join")
+    @Operation(
+            summary = "Войти в игру по ссылке быстрого входа",
+            description = "Игрок сразу принят, без листа персонажа и контактов. "
+                    + "Повторный вход уже принятого игрока возвращает его заявку."
+    )
+    public GameRegistrationResponse joinByLink(
+            @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID gameId,
+            @RequestParam UUID code
+    ) {
+        return service.joinByLink(userId(jwt), gameId, code);
+    }
+
     @GetMapping
     @Operation(summary = "Получить заявки игры")
     public List<GameRegistrationResponse> findAllForMaster(

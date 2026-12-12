@@ -7,6 +7,7 @@ import club.ttg.findgame.game.GameNotFoundException;
 import club.ttg.findgame.game.GameRepository;
 import club.ttg.findgame.game.GameStatus;
 import club.ttg.findgame.game.GameVisibility;
+import club.ttg.findgame.invitation.GameInvitation;
 import club.ttg.findgame.invitation.GameInvitationRepository;
 import club.ttg.findgame.invitation.InvitationStatus;
 import club.ttg.findgame.notification.NotificationService;
@@ -361,6 +362,93 @@ public class GameRegistrationService {
         approve(game, registration);
 
         return toResponse(registrationRepository.saveAndFlush(registration));
+    }
+
+    /**
+     * Вводит игрока в состав по ссылке быстрого входа мастера.
+     *
+     * Ссылку мастер раздаёт сам, поэтому игрок сразу принят, а лист
+     * персонажа и контакты не спрашиваются: при желании мастер уточнит их в
+     * чате, откуда пришла ссылка. Место нужно свободное — кроме случаев,
+     * когда его уже держат заявка или приглашение этого игрока. Отклонённую
+     * мастером заявку ссылка не обходит. Повторный переход по ссылке игрока,
+     * уже вошедшего в состав, ничего не меняет.
+     *
+     * @param playerId Игрок из токена.
+     * @param gameId Игра.
+     * @param joinCode Код из ссылки.
+     * @return Принятая заявка.
+     */
+    @Transactional
+    public GameRegistrationResponse joinByLink(UUID playerId, UUID gameId, UUID joinCode) {
+        Game game = gameRepository.findByIdForUpdate(gameId)
+                .orElseThrow(() -> new GameNotFoundException(gameId));
+
+        // Неверный код приватной игры не должен выдавать, что она есть.
+        if (game.getJoinCode() == null || !game.getJoinCode().equals(joinCode)) {
+            if (game.getVisibility() != GameVisibility.PUBLIC) {
+                throw new GameNotFoundException(gameId);
+            }
+            throw new InvalidSessionRegistrationException(
+                    "Ссылка для входа устарела: попросите у мастера новую");
+        }
+        if (game.getMasterId().equals(playerId)) {
+            throw new InvalidSessionRegistrationException("Мастер не может войти в собственную игру по ссылке");
+        }
+
+        Optional<GameRegistration> existing = registrationRepository.findByGameIdAndPlayerId(gameId, playerId);
+
+        if (existing.filter(registration -> registration.getStatus() == RegistrationStatus.APPROVED).isPresent()) {
+            return toResponse(existing.get());
+        }
+        if (existing.filter(registration -> registration.getStatus() == RegistrationStatus.REJECTED).isPresent()) {
+            throw new InvalidSessionRegistrationException(
+                    "Мастер отклонил вашу заявку в эту игру: войти по ссылке нельзя");
+        }
+        if (game.getStatus() != GameStatus.OPEN) {
+            throw new InvalidSessionRegistrationException("Игра закрыта: присоединиться к ней уже нельзя");
+        }
+
+        Optional<GameInvitation> invitation = invitationRepository.findFirstByGameIdAndPlayerIdAndStatus(
+                gameId, playerId, InvitationStatus.PENDING);
+        // Своё место у игрока уже есть, если его держит заявка или приглашение.
+        boolean seatHeld = existing.isPresent() || invitation.isPresent();
+
+        if (!seatHeld && takenSeats(gameId) >= game.getMaxPlayers()) {
+            throw new InvalidSessionRegistrationException("Свободных мест в игре нет");
+        }
+        if (game.isRequiresCompletePlayerProfile()
+                && userProfileRepository.findById(playerId)
+                .filter(UserProfile::hasCompletePlayerProfile)
+                .isEmpty()) {
+            throw new InvalidSessionRegistrationException(
+                    "Чтобы войти в игру, заполните игровой профиль игрока");
+        }
+
+        GameRegistration registration = existing.orElseGet(GameRegistration::new);
+        registration.setGameId(gameId);
+        registration.setPlayerId(playerId);
+        approve(game, registration);
+
+        GameRegistration saved;
+
+        try {
+            saved = registrationRepository.saveAndFlush(registration);
+        } catch (DataIntegrityViolationException exception) {
+            throw new InvalidSessionRegistrationException("Вы уже участвуете в этой игре");
+        }
+
+        invitation.ifPresent(pending -> {
+            pending.close(InvitationStatus.ACCEPTED);
+            invitationRepository.save(pending);
+        });
+        game.markActive(Instant.now());
+
+        notificationService.notifyUser(
+                game.getMasterId(), playerId, NotificationType.PLAYER_JOINED_BY_LINK,
+                game.getId(), game.getTitle(), null, null);
+
+        return toResponse(saved);
     }
 
     /**
