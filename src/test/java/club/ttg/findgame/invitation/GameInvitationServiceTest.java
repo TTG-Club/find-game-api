@@ -1,5 +1,7 @@
 package club.ttg.findgame.invitation;
 
+import club.ttg.findgame.account.AccountStatusUnavailableException;
+import club.ttg.findgame.account.AuthAccountClient;
 import club.ttg.findgame.game.Game;
 import club.ttg.findgame.game.GameRepository;
 import club.ttg.findgame.game.GameStatus;
@@ -63,6 +65,9 @@ class GameInvitationServiceTest {
 
     @Mock
     private ApplicationEventPublisher events;
+
+    @Mock
+    private AuthAccountClient accountClient;
 
     private final UUID masterId = UUID.randomUUID();
     private final UUID gameId = UUID.randomUUID();
@@ -161,6 +166,60 @@ class GameInvitationServiceTest {
         verify(events, never()).publishEvent(any());
     }
 
+    /** Отклонил письмо, не входя на сайт, — по нику с этой почтой его тоже не зовут. */
+    @Test
+    void inviteRejectsPlayerWhoDeclinedByEmail() {
+        Game publicGame = game(GameVisibility.PUBLIC);
+        UUID playerId = UUID.randomUUID();
+        when(gameRepository.findByIdForUpdate(gameId)).thenReturn(Optional.of(publicGame));
+        when(registrationService.takenSeats(gameId)).thenReturn(0L);
+        when(repository.findDeclinedEmails(gameId)).thenReturn(List.of("player@example.com"));
+        when(accountClient.anyEmailMatches(List.of(playerId), List.of("player@example.com"))).thenReturn(true);
+
+        assertThatThrownBy(() -> service().invite(masterId, gameId,
+                new CreateGameInvitationsRequest(null, List.of(playerId))))
+                .isInstanceOf(InvalidInvitationException.class)
+                .hasMessageContaining("отказался");
+
+        verify(repository, never()).saveAllAndFlush(anyList());
+    }
+
+    /** Отказался по нику — на его почту письмо тоже не уйдёт. */
+    @Test
+    void inviteRejectsEmailOfPlayerWhoDeclined() {
+        Game publicGame = game(GameVisibility.PUBLIC);
+        UUID declinedPlayerId = UUID.randomUUID();
+        when(gameRepository.findByIdForUpdate(gameId)).thenReturn(Optional.of(publicGame));
+        when(registrationService.takenSeats(gameId)).thenReturn(0L);
+        when(repository.findDeclinedPlayerIds(gameId)).thenReturn(List.of(declinedPlayerId));
+        when(accountClient.anyEmailMatches(List.of(declinedPlayerId), List.of("player@example.com")))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> service().invite(masterId, gameId,
+                new CreateGameInvitationsRequest(List.of("player@example.com"), null)))
+                .isInstanceOf(InvalidInvitationException.class)
+                .hasMessageContaining("отказались");
+
+        verify(events, never()).publishEvent(any());
+    }
+
+    /** Не удалось сверить почту — не зовём: лучше отказать мастеру, чем донимать игрока. */
+    @Test
+    void inviteFailsClosedWhenAccountCheckUnavailable() {
+        Game publicGame = game(GameVisibility.PUBLIC);
+        UUID playerId = UUID.randomUUID();
+        when(gameRepository.findByIdForUpdate(gameId)).thenReturn(Optional.of(publicGame));
+        when(registrationService.takenSeats(gameId)).thenReturn(0L);
+        when(repository.findDeclinedEmails(gameId)).thenReturn(List.of("player@example.com"));
+        when(accountClient.anyEmailMatches(any(), any())).thenThrow(new AccountStatusUnavailableException());
+
+        assertThatThrownBy(() -> service().invite(masterId, gameId,
+                new CreateGameInvitationsRequest(null, List.of(playerId))))
+                .isInstanceOf(AccountStatusUnavailableException.class);
+
+        verify(repository, never()).saveAllAndFlush(anyList());
+    }
+
     /** Звать в чужую игру нельзя. */
     @Test
     void inviteRequiresMaster() {
@@ -252,7 +311,7 @@ class GameInvitationServiceTest {
     private GameInvitationService service() {
         return new GameInvitationService(
                 repository, gameRepository, registrationRepository, registrationService,
-                notificationService, events);
+                notificationService, events, accountClient);
     }
 
     private Game game(GameVisibility visibility) {

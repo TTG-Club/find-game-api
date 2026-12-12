@@ -1,11 +1,15 @@
 package club.ttg.findgame.account;
 
+import club.ttg.findgame.config.AuthServiceProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+
+import java.util.Collection;
+import java.util.UUID;
 
 /**
  * Состояние учётной записи спрашивается у auth-service тем же токеном, с
@@ -16,10 +20,14 @@ import org.springframework.web.client.RestClientException;
 @Component
 public class AuthAccountClient {
 
-    private final RestClient restClient;
+    private static final String SERVICE_TOKEN_HEADER = "X-Service-Token";
 
-    public AuthAccountClient(RestClient authServiceRestClient) {
+    private final RestClient restClient;
+    private final String serviceToken;
+
+    public AuthAccountClient(RestClient authServiceRestClient, AuthServiceProperties properties) {
         this.restClient = authServiceRestClient;
+        this.serviceToken = properties.getServiceToken();
     }
 
     /**
@@ -50,6 +58,51 @@ public class AuthAccountClient {
             log.warn("Не удалось получить состояние учётной записи из auth-service", exception);
             throw new AccountStatusUnavailableException();
         }
+    }
+
+    /**
+     * Принадлежит ли кому-то из пользователей один из адресов. Сами адреса
+     * пользователей auth-service не раскрывает — отвечает только «да/нет».
+     *
+     * @param userIds Пользователи сайта.
+     * @param emails Адреса почты.
+     * @throws AccountStatusUnavailableException auth-service не ответил: без
+     * ответа совпадение неизвестно, и считать, что его нет, нельзя.
+     */
+    public boolean anyEmailMatches(Collection<UUID> userIds, Collection<String> emails) {
+        if (userIds.isEmpty() || emails.isEmpty()) {
+            return false;
+        }
+        if (!StringUtils.hasText(serviceToken)) {
+            log.warn("Секрет auth-service не задан: владельца почты не проверить");
+            throw new AccountStatusUnavailableException();
+        }
+
+        try {
+            EmailMatch match = restClient.post()
+                    .uri("/api/internal/accounts/email-match")
+                    .headers(headers -> headers.set(SERVICE_TOKEN_HEADER, serviceToken))
+                    .body(new EmailMatchQuery(userIds, emails))
+                    .retrieve()
+                    .body(EmailMatch.class);
+
+            if (match == null) {
+                throw new AccountStatusUnavailableException();
+            }
+
+            return match.matches();
+        } catch (RestClientException exception) {
+            log.warn("Не удалось сверить почту пользователей в auth-service", exception);
+            throw new AccountStatusUnavailableException();
+        }
+    }
+
+    /** Тело запроса к auth-service. */
+    record EmailMatchQuery(Collection<UUID> userIds, Collection<String> emails) {
+    }
+
+    /** Ответ auth-service на сверку почты. */
+    record EmailMatch(boolean matches) {
     }
 
     /** Учётная запись глазами auth-service; остальные её поля здесь не нужны. */
