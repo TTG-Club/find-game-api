@@ -369,7 +369,8 @@ public class GameRegistrationService {
      *
      * Ссылку мастер раздаёт сам, поэтому игрок сразу принят, а лист
      * персонажа и контакты не спрашиваются: при желании мастер уточнит их в
-     * чате, откуда пришла ссылка. Место нужно свободное — кроме случаев,
+     * чате, откуда пришла ссылка. Пока мастер держит набор закрытым, ссылка
+     * не работает. Место нужно свободное — кроме случаев,
      * когда его уже держат заявка или приглашение этого игрока. Отклонённую
      * мастером заявку ссылка не обходит. Повторный переход по ссылке игрока,
      * уже вошедшего в состав, ничего не меняет.
@@ -407,6 +408,9 @@ public class GameRegistrationService {
         }
         if (game.getStatus() != GameStatus.OPEN) {
             throw new InvalidSessionRegistrationException("Игра закрыта: присоединиться к ней уже нельзя");
+        }
+        if (game.isRecruitmentClosed()) {
+            throw new InvalidSessionRegistrationException("Мастер закрыл набор: войти по ссылке сейчас нельзя");
         }
 
         Optional<GameInvitation> invitation = invitationRepository.findFirstByGameIdAndPlayerIdAndStatus(
