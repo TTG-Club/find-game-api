@@ -171,6 +171,13 @@ public class Game {
     @Column(name = "invite_code", unique = true)
     private UUID inviteCode;
 
+    /**
+     * Код ссылки быстрого входа: по ней игрок сразу попадает в состав.
+     * {@code null} — ссылка выключена. Видит его только мастер.
+     */
+    @Column(name = "join_code", unique = true)
+    private UUID joinCode;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

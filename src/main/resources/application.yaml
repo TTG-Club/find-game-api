@@ -77,8 +77,10 @@ logbook:
     parameters:
       - inviteCode
       - token
+      - code
     json-body-fields:
       - inviteCode
+      - code
       - characterSheetUrl
       - birthYear
       - gender

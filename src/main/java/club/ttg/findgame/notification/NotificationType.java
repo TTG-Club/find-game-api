@@ -70,5 +70,8 @@ public enum NotificationType {
     GAME_INVITATION_ACCEPTED,
 
     /** Приглашённый отказался, место свободно; в message — адрес письма, если звали по почте. */
-    GAME_INVITATION_DECLINED
+    GAME_INVITATION_DECLINED,
+
+    /** Игрок вошёл в состав по ссылке быстрого входа мастера. */
+    PLAYER_JOINED_BY_LINK
 }

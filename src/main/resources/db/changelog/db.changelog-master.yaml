@@ -129,3 +129,5 @@ databaseChangeLog:
       file: db/changelog/changes/064-contact-messengers.sql
   - include:
       file: db/changelog/changes/065-create-game-invitations.sql
+  - include:
+      file: db/changelog/changes/066-game-join-code.sql
