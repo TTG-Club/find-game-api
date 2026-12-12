@@ -66,6 +66,9 @@ class GameRegistrationServiceTest {
     @Mock
     private NotificationService notificationService;
 
+    @Mock
+    private club.ttg.findgame.invitation.GameInvitationRepository invitationRepository;
+
     /** До подачи заявки и после её отзыва чтение возвращает пустой результат. */
     @Test
     void missingOwnRegistrationIsEmpty() {
@@ -649,7 +652,7 @@ class GameRegistrationServiceTest {
         return new GameRegistrationService(
                 gameRepository, sessionRepository, registrationRepository,
                 participantRepository, userProfileRepository, notificationService,
-                mock(club.ttg.findgame.finance.GameFinanceService.class));
+                mock(club.ttg.findgame.finance.GameFinanceService.class), invitationRepository);
     }
 
     /** Публичная игра с заданным мастером. */

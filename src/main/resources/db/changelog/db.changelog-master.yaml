@@ -127,3 +127,5 @@ databaseChangeLog:
       file: db/changelog/changes/063-game-inactivity.sql
   - include:
       file: db/changelog/changes/064-contact-messengers.sql
+  - include:
+      file: db/changelog/changes/065-create-game-invitations.sql

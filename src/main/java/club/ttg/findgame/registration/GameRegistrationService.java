@@ -7,6 +7,8 @@ import club.ttg.findgame.game.GameNotFoundException;
 import club.ttg.findgame.game.GameRepository;
 import club.ttg.findgame.game.GameStatus;
 import club.ttg.findgame.game.GameVisibility;
+import club.ttg.findgame.invitation.GameInvitationRepository;
+import club.ttg.findgame.invitation.InvitationStatus;
 import club.ttg.findgame.notification.NotificationService;
 import club.ttg.findgame.notification.NotificationType;
 import club.ttg.findgame.profile.UserProfile;
@@ -50,6 +52,7 @@ public class GameRegistrationService {
     private final UserProfileRepository userProfileRepository;
     private final NotificationService notificationService;
     private final GameFinanceService financeService;
+    private final GameInvitationRepository invitationRepository;
 
     public GameRegistrationService(
             GameRepository gameRepository,
@@ -58,7 +61,8 @@ public class GameRegistrationService {
             SessionRegistrationRepository participantRepository,
             UserProfileRepository userProfileRepository,
             NotificationService notificationService,
-            GameFinanceService financeService
+            GameFinanceService financeService,
+            GameInvitationRepository invitationRepository
     ) {
         this.gameRepository = gameRepository;
         this.sessionRepository = sessionRepository;
@@ -67,6 +71,7 @@ public class GameRegistrationService {
         this.userProfileRepository = userProfileRepository;
         this.notificationService = notificationService;
         this.financeService = financeService;
+        this.invitationRepository = invitationRepository;
     }
 
     /**
@@ -87,7 +92,7 @@ public class GameRegistrationService {
     ) {
         Game game = gameRepository.findByIdAndDeletedAtIsNull(gameId)
                 .orElseThrow(() -> new GameNotFoundException(gameId));
-        requireVisible(game, inviteCode);
+        requireVisible(game, inviteCode, playerId);
 
         if (game.getMasterId().equals(playerId)) {
             throw new InvalidSessionRegistrationException(
@@ -96,16 +101,23 @@ public class GameRegistrationService {
         if (registrationRepository.findByGameIdAndPlayerId(gameId, playerId).isPresent()) {
             throw new InvalidSessionRegistrationException("Игрок уже подал заявку в эту игру");
         }
+        // Место под позванного уже держит приглашение: вторая заявка заняла
+        // бы ещё одно.
+        if (invitationRepository.existsByGameIdAndPlayerIdAndStatus(
+                gameId, playerId, InvitationStatus.PENDING)) {
+            throw new InvalidSessionRegistrationException(
+                    "Мастер уже пригласил вас: примите или отклоните приглашение");
+        }
         if (game.getStatus() != GameStatus.OPEN) {
             throw new InvalidSessionRegistrationException("Игра закрыта: заявки в неё больше не принимаются");
         }
         if (game.isRecruitmentClosed()) {
             throw new InvalidSessionRegistrationException("Мастер закрыл набор в эту игру");
         }
-        // Место занимает и ещё не разобранная заявка: в каталоге такой стол
-        // уже полон, и подать в него в обход поиска тоже нельзя.
-        if (registrationRepository.countByGameIdAndStatusNot(gameId, RegistrationStatus.REJECTED)
-                >= game.getMaxPlayers()) {
+        // Место занимает и ещё не разобранная заявка, и неотвеченное
+        // приглашение: в каталоге такой стол уже полон, и подать в него в
+        // обход поиска тоже нельзя.
+        if (takenSeats(gameId) >= game.getMaxPlayers()) {
             throw new InvalidSessionRegistrationException("Свободных мест в игре нет");
         }
         if (game.isRequiresCompletePlayerProfile()
@@ -286,10 +298,69 @@ public class GameRegistrationService {
     public Optional<GameRegistrationResponse> findOwn(UUID playerId, UUID gameId, UUID inviteCode) {
         Game game = gameRepository.findByIdAndDeletedAtIsNull(gameId)
                 .orElseThrow(() -> new GameNotFoundException(gameId));
-        requireVisible(game, inviteCode);
+        requireVisible(game, inviteCode, playerId);
 
         return registrationRepository.findByGameIdAndPlayerId(gameId, playerId)
                 .map(GameRegistrationService::toResponse);
+    }
+
+    /**
+     * Сколько мест в игре занято: заявками, которые не отклонены, и
+     * приглашениями, на которые ещё не ответили.
+     *
+     * @param gameId Игра.
+     * @return Число занятых мест.
+     */
+    @Transactional(readOnly = true)
+    public long takenSeats(UUID gameId) {
+        return registrationRepository.countByGameIdAndStatusNot(gameId, RegistrationStatus.REJECTED)
+                + invitationRepository.countByGameIdAndStatus(gameId, InvitationStatus.PENDING);
+    }
+
+    /**
+     * Принимает в игру того, кто согласился на приглашение мастера.
+     *
+     * Позвал его сам мастер, поэтому заявка сразу принята: спрашивать мастера
+     * второй раз о том, кого он только что звал, незачем. Место под игрока
+     * держало приглашение; вызывающий закрывает его в той же транзакции.
+     * Заявку, которую игрок подавал раньше, приглашение подхватывает, а не
+     * дублирует: отказ мастера тем самым снимается.
+     *
+     * @param game Игра под блокировкой.
+     * @param playerId Согласившийся игрок.
+     * @param request Как игрок представил персонажа и как с ним связаться.
+     * @return Принятая заявка.
+     */
+    @Transactional
+    public GameRegistrationResponse joinByInvitation(
+            Game game,
+            UUID playerId,
+            CreateGameRegistrationRequest request
+    ) {
+        if (game.getMasterId().equals(playerId)) {
+            throw new InvalidSessionRegistrationException("Мастер не может принять приглашение в собственную игру");
+        }
+        if (game.getStatus() != GameStatus.OPEN) {
+            throw new InvalidSessionRegistrationException("Игра закрыта: присоединиться к ней уже нельзя");
+        }
+
+        Map<ContactMessenger, String> contacts = resolveContacts(game, request.contacts());
+        GameRegistration registration = registrationRepository
+                .findByGameIdAndPlayerId(game.getId(), playerId)
+                .orElseGet(GameRegistration::new);
+
+        if (registration.getStatus() == RegistrationStatus.APPROVED) {
+            throw new InvalidSessionRegistrationException("Вы уже участвуете в этой игре");
+        }
+
+        registration.setGameId(game.getId());
+        registration.setPlayerId(playerId);
+        registration.setCharacterSheetUrl(request.characterSheetUrl());
+        registration.setCharacterName(request.characterName());
+        registration.setContacts(contacts);
+        approve(game, registration);
+
+        return toResponse(registrationRepository.saveAndFlush(registration));
     }
 
     /**
@@ -397,14 +468,22 @@ public class GameRegistrationService {
         }
     }
 
-    /** Приватную игру видно только по коду приглашения. */
-    private void requireVisible(Game game, UUID inviteCode) {
+    /**
+     * Приватную игру видно по коду приглашения, а ещё тому, кого мастер позвал
+     * лично: ссылку с кодом ему никто не присылал.
+     */
+    private void requireVisible(Game game, UUID inviteCode, UUID playerId) {
         if (game.getVisibility() == GameVisibility.PUBLIC) {
             return;
         }
-        if (inviteCode == null || !inviteCode.equals(game.getInviteCode())) {
-            throw new GameNotFoundException(game.getId());
+        if (inviteCode != null && inviteCode.equals(game.getInviteCode())) {
+            return;
         }
+        if (playerId != null && invitationRepository.existsByGameIdAndPlayerIdAndStatus(
+                game.getId(), playerId, InvitationStatus.PENDING)) {
+            return;
+        }
+        throw new GameNotFoundException(game.getId());
     }
 
     /**

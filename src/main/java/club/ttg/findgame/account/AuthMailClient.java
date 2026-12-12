@@ -58,6 +58,41 @@ public class AuthMailClient {
         }
     }
 
+    /**
+     * Зовёт человека в игру письмом.
+     *
+     * @param email Адрес, который указал мастер: учётной записи у адресата может не быть.
+     * @param gameTitle Название игры.
+     * @param invitationUrl Страница игры с токеном приглашения: там соглашаются или отказываются.
+     * @return Ушло ли письмо в auth-service.
+     */
+    public boolean sendGameInvitation(String email, String gameTitle, String invitationUrl) {
+        if (!StringUtils.hasText(serviceToken)) {
+            log.warn("Секрет auth-service не задан: письмо с приглашением в игру не отправлено");
+
+            return false;
+        }
+
+        try {
+            restClient.post()
+                    .uri("/api/internal/mail/game-invitation")
+                    .headers(headers -> headers.set(SERVICE_TOKEN_HEADER, serviceToken))
+                    .body(new GameInvitationMail(email, gameTitle, invitationUrl))
+                    .retrieve()
+                    .toBodilessEntity();
+
+            return true;
+        } catch (RestClientException exception) {
+            log.warn("Не удалось отправить письмо с приглашением в игру «{}»", gameTitle, exception);
+
+            return false;
+        }
+    }
+
+    /** Тело запроса к auth-service. */
+    record GameInvitationMail(String email, String gameTitle, String invitationUrl) {
+    }
+
     /** Тело запроса к auth-service. */
     record GameInactiveMail(UUID userId, String gameTitle, String gameUrl, Instant cancelAt) {
     }

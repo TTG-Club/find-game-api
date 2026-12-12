@@ -53,6 +53,9 @@ import static org.mockito.Mockito.when;
 class GameServiceTest {
 
     @Mock
+    private club.ttg.findgame.invitation.GameInvitationRepository invitationRepository;
+
+    @Mock
     private GameRepository repository;
 
     @Mock
@@ -667,7 +670,8 @@ class GameServiceTest {
                 sessionRepository,
                 registrationRepository,
                 followService,
-                notificationService);
+                notificationService,
+                invitationRepository);
     }
 
     @Test

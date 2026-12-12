@@ -3,6 +3,9 @@ package club.ttg.findgame.game;
 import club.ttg.findgame.account.AuthAccountClient;
 import club.ttg.findgame.account.UnverifiedEmailException;
 import club.ttg.findgame.follow.FollowService;
+import club.ttg.findgame.invitation.GameInvitationRepository;
+import club.ttg.findgame.invitation.InvitationStatus;
+import club.ttg.findgame.invitation.PendingInvitationCount;
 import club.ttg.findgame.game.api.CreateGameRequest;
 import club.ttg.findgame.notification.NotificationService;
 import club.ttg.findgame.notification.NotificationType;
@@ -30,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -92,6 +96,7 @@ public class GameService {
     // сессиями и принятыми в них игроками.
     private final GameSessionRepository sessionRepository;
     private final GameRegistrationRepository registrationRepository;
+    private final GameInvitationRepository invitationRepository;
     // Новую игру ждут те, кто отметил мастера: без рассылки отметка бесполезна.
     private final FollowService followService;
     // Об исходе игры её состав узнаёт уведомлением.
@@ -109,7 +114,8 @@ public class GameService {
             GameSessionRepository sessionRepository,
             GameRegistrationRepository registrationRepository,
             FollowService followService,
-            NotificationService notificationService
+            NotificationService notificationService,
+            GameInvitationRepository invitationRepository
     ) {
         this.repository = repository;
         this.gameSystemRepository = gameSystemRepository;
@@ -123,6 +129,7 @@ public class GameService {
         this.registrationRepository = registrationRepository;
         this.followService = followService;
         this.notificationService = notificationService;
+        this.invitationRepository = invitationRepository;
     }
 
     @Transactional
@@ -390,7 +397,8 @@ public class GameService {
     public GameResponse openRecruitment(UUID masterId, UUID gameId) {
         Game game = ownGameForUpdate(masterId, gameId);
         long taken = registrationRepository.countByGameIdAndStatusNot(
-                gameId, RegistrationStatus.REJECTED);
+                gameId, RegistrationStatus.REJECTED)
+                + invitationRepository.countByGameIdAndStatus(gameId, InvitationStatus.PENDING);
 
         if (taken >= game.getMaxPlayers()) {
             throw new InvalidGameDetailsException(
@@ -665,8 +673,13 @@ public class GameService {
             return toOwnerResponse(game);
         }
 
+        // Позванному лично приватная игра открыта и без кода: ссылку с кодом
+        // ему никто не присылал, а ответить на приглашение он должен со
+        // страницы игры.
         boolean visible = game.getVisibility() == GameVisibility.PUBLIC
-                || (inviteCode != null && inviteCode.equals(game.getInviteCode()));
+                || (inviteCode != null && inviteCode.equals(game.getInviteCode()))
+                || (requesterId != null && invitationRepository.existsByGameIdAndPlayerIdAndStatus(
+                        gameId, requesterId, InvitationStatus.PENDING));
 
         if (!visible) {
             throw new GameNotFoundException(gameId);
@@ -826,7 +839,8 @@ public class GameService {
     /**
      * Сколько мест занято в каждой игре. Игрок записывается в игру целиком,
      * поэтому занятость считается по её заявкам — одним запросом на всю
-     * страницу выдачи.
+     * страницу выдачи. Неотвеченное приглашение мастера держит место так же,
+     * как неразобранная заявка, и добавляется вторым запросом.
      */
     private Map<UUID, Seats> countTakenSeats(Collection<Game> games) {
         List<UUID> gameIds = games.stream().map(Game::getId).filter(Objects::nonNull).toList();
@@ -834,7 +848,7 @@ public class GameService {
             return Map.of();
         }
 
-        return registrationRepository
+        Map<UUID, Seats> seats = registrationRepository
                 .countTakenSeatsByGame(
                         gameIds, RegistrationStatus.REJECTED, RegistrationStatus.APPROVED)
                 .stream()
@@ -842,7 +856,17 @@ public class GameService {
                         GameSeatCount::getGameId,
                         count -> new Seats(
                                 Math.toIntExact(count.getPlayerCount()),
-                                Math.toIntExact(count.getApprovedCount()))));
+                                Math.toIntExact(count.getApprovedCount())),
+                        (left, right) -> left,
+                        HashMap::new));
+
+        for (PendingInvitationCount pending : invitationRepository.countPendingByGame(gameIds)) {
+            int invited = Math.toIntExact(pending.getPendingCount());
+            seats.merge(pending.getGameId(), new Seats(invited, 0),
+                    (current, added) -> new Seats(current.taken() + added.taken(), current.approved()));
+        }
+
+        return seats;
     }
 
     /** Занятость мест ближайшей сессии: всего занято и из них подтверждено. */
