@@ -58,5 +58,17 @@ public enum NotificationType {
     GAME_INVITE,
 
     /** Пора оценить тех, с кем играл: мастера или игроков игры. */
-    REVIEW_REQUESTED
+    REVIEW_REQUESTED,
+
+    /**
+     * Мастер приглашает игрока в игру и держит для него место: нужно
+     * согласиться или отказаться.
+     */
+    GAME_INVITATION_RECEIVED,
+
+    /** Приглашённый согласился и вошёл в состав; в message — адрес письма, если звали по почте. */
+    GAME_INVITATION_ACCEPTED,
+
+    /** Приглашённый отказался, место свободно; в message — адрес письма, если звали по почте. */
+    GAME_INVITATION_DECLINED
 }

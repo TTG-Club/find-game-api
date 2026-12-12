@@ -95,6 +95,12 @@ public class SecurityConfiguration {
                         // Отметка игрока в закладки идёт PUT и DELETE по тому
                         // же пути — она под этим правилом не открывается.
                         .requestMatchers(HttpMethod.GET, PUBLIC_PLAYER_PROFILE).permitAll()
+                        // Приглашение по почте читают и отклоняют по токену из
+                        // письма: у адресата может не быть учётной записи, и
+                        // заводить её ради отказа незачем. Принять — только
+                        // войдя: принятый становится игроком сайта.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/invitations/by-token").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/invitations/*/decline").permitAll()
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt ->

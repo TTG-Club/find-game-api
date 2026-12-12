@@ -76,6 +76,7 @@ logbook:
       - Set-Cookie
     parameters:
       - inviteCode
+      - token
     json-body-fields:
       - inviteCode
       - characterSheetUrl

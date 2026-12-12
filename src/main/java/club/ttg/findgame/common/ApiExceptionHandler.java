@@ -19,6 +19,8 @@ import club.ttg.findgame.game.GameSystemAlreadyExistsException;
 import club.ttg.findgame.game.GameSystemNotFoundException;
 import club.ttg.findgame.game.GenreNotFoundException;
 import club.ttg.findgame.follow.FollowNotAllowedException;
+import club.ttg.findgame.invitation.InvalidInvitationException;
+import club.ttg.findgame.invitation.InvitationNotFoundException;
 import club.ttg.findgame.review.ReviewNotAllowedException;
 import club.ttg.findgame.review.ReviewLockedException;
 import club.ttg.findgame.session.GameSessionAccessDeniedException;
@@ -177,6 +179,16 @@ public class ApiExceptionHandler {
     @ExceptionHandler(SessionRegistrationAccessDeniedException.class)
     ProblemDetail handleRegistrationAccessDenied(SessionRegistrationAccessDeniedException exception) {
         return problem(HttpStatus.FORBIDDEN, "Доступ запрещён", exception.getMessage());
+    }
+
+    @ExceptionHandler(InvitationNotFoundException.class)
+    ProblemDetail handleInvitationNotFound(InvitationNotFoundException exception) {
+        return problem(HttpStatus.NOT_FOUND, "Приглашение не найдено", exception.getMessage());
+    }
+
+    @ExceptionHandler(InvalidInvitationException.class)
+    ProblemDetail handleInvalidInvitation(InvalidInvitationException exception) {
+        return problem(HttpStatus.CONFLICT, "Приглашение не может быть обработано", exception.getMessage());
     }
 
     @ExceptionHandler(InvalidSessionRegistrationException.class)
