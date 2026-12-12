@@ -113,6 +113,10 @@ public class GameInvitationService {
             if (repository.existsByGameIdAndEmailAndStatus(gameId, email, InvitationStatus.PENDING)) {
                 throw new InvalidInvitationException("На %s приглашение уже отправлено".formatted(email));
             }
+            if (repository.existsByGameIdAndEmailAndStatus(gameId, email, InvitationStatus.DECLINED)) {
+                throw new InvalidInvitationException(
+                        "С %s от приглашения в эту игру уже отказались — позвать снова нельзя".formatted(email));
+            }
             invitations.add(GameInvitation.forEmail(gameId, email));
         }
 
@@ -297,7 +301,12 @@ public class GameInvitationService {
         return invitation;
     }
 
-    /** Игрока сайта зовут, если он ещё не в игре и его не звали раньше. */
+    /**
+     * Игрока сайта зовут, если он ещё не в игре, его приглашение не ждёт
+     * ответа и он не отказывался от приглашения в эту игру: отказ окончателен,
+     * чтобы приглашениями нельзя было донимать игрока. Сам подать заявку
+     * отказавшийся по-прежнему может.
+     */
     private void requireInvitablePlayer(Game game, UUID playerId) {
         if (game.getMasterId().equals(playerId)) {
             throw new InvalidInvitationException("Себя в свою игру не зовут");
@@ -308,6 +317,9 @@ public class GameInvitationService {
         }
         if (repository.existsByGameIdAndPlayerIdAndStatus(game.getId(), playerId, InvitationStatus.PENDING)) {
             throw new InvalidInvitationException("Этого игрока уже позвали, он ещё не ответил");
+        }
+        if (repository.existsByGameIdAndPlayerIdAndStatus(game.getId(), playerId, InvitationStatus.DECLINED)) {
+            throw new InvalidInvitationException("Игрок отказался от приглашения в эту игру — позвать снова нельзя");
         }
     }
 

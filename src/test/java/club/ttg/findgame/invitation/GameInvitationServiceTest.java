@@ -122,6 +122,45 @@ class GameInvitationServiceTest {
                 .isInstanceOf(InvalidInvitationException.class);
     }
 
+    /** Отказавшегося игрока по нику повторно не зовут. */
+    @Test
+    void inviteRejectsPlayerWhoDeclined() {
+        Game publicGame = game(GameVisibility.PUBLIC);
+        UUID playerId = UUID.randomUUID();
+        when(gameRepository.findByIdForUpdate(gameId)).thenReturn(Optional.of(publicGame));
+        when(registrationService.takenSeats(gameId)).thenReturn(0L);
+        lenient().when(repository.existsByGameIdAndPlayerIdAndStatus(gameId, playerId, InvitationStatus.DECLINED))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> service().invite(masterId, gameId,
+                new CreateGameInvitationsRequest(null, List.of(playerId))))
+                .isInstanceOf(InvalidInvitationException.class)
+                .hasMessageContaining("отказался");
+
+        verify(repository, never()).saveAllAndFlush(anyList());
+        verify(notificationService, never()).notifyUser(
+                any(), any(), any(), any(), any(), any(), any());
+    }
+
+    /** На почту, с которой отказались, письмо повторно не шлют. */
+    @Test
+    void inviteRejectsEmailThatDeclined() {
+        Game publicGame = game(GameVisibility.PUBLIC);
+        when(gameRepository.findByIdForUpdate(gameId)).thenReturn(Optional.of(publicGame));
+        when(registrationService.takenSeats(gameId)).thenReturn(0L);
+        lenient().when(repository.existsByGameIdAndEmailAndStatus(
+                gameId, "player@example.com", InvitationStatus.DECLINED))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> service().invite(masterId, gameId,
+                new CreateGameInvitationsRequest(List.of("Player@Example.com"), null)))
+                .isInstanceOf(InvalidInvitationException.class)
+                .hasMessageContaining("отказались");
+
+        verify(repository, never()).saveAllAndFlush(anyList());
+        verify(events, never()).publishEvent(any());
+    }
+
     /** Звать в чужую игру нельзя. */
     @Test
     void inviteRequiresMaster() {
