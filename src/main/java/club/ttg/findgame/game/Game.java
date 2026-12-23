@@ -20,7 +20,9 @@ import lombok.Setter;
 import club.ttg.findgame.session.SessionPaymentType;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -146,6 +148,21 @@ public class Game {
     @Column(name = "duration_type", nullable = false, length = 20)
     private GameDurationType durationType;
 
+    /** Как часто собирается игра; {@code null} — мастер расписание не указал. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "schedule_frequency", length = 20)
+    private GameScheduleFrequency scheduleFrequency;
+
+    @ElementCollection
+    @CollectionTable(name = "game_schedule_days", joinColumns = @JoinColumn(name = "game_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "day_of_week", nullable = false, length = 10)
+    private Set<DayOfWeek> scheduleDays = new LinkedHashSet<>();
+
+    /** Обычное время начала по Москве. */
+    @Column(name = "schedule_time")
+    private LocalTime scheduleTime;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "cost_type", nullable = false, length = 20)
     private GameCostType costType;
@@ -248,6 +265,10 @@ public class Game {
     public void setContactMessengers(Set<ContactMessenger> contactMessengers) {
         this.contactMessengers = contactMessengers == null
                 ? new LinkedHashSet<>() : new LinkedHashSet<>(contactMessengers);
+    }
+
+    public void setScheduleDays(Set<DayOfWeek> scheduleDays) {
+        this.scheduleDays = scheduleDays == null ? new LinkedHashSet<>() : new LinkedHashSet<>(scheduleDays);
     }
 
     public void setGenres(Set<Genre> genres) {

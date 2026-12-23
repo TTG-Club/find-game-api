@@ -183,6 +183,7 @@ curl -X POST http://localhost:8080/api/v1/games \
     "startingLevel": 1,
     "crossplayAllowed": true,
     "durationType": "CAMPAIGN",
+    "schedule": { "frequency": "WEEKLY", "daysOfWeek": ["SATURDAY"], "timeOfDay": "19:00" },
     "costType": "PAID",
     "visibility": "PRIVATE"
   }'
@@ -251,6 +252,12 @@ curl -X POST http://localhost:8080/api/v1/games \
 
 Игра закрывается так же двумя исходами: `PATCH /api/v1/games/{gameId}/close` отмечает её
 завершённой (`CLOSED`), `PATCH /api/v1/games/{gameId}/cancel` — несостоявшейся (`CANCELLED`).
+
+Необязательное `schedule` — обычное расписание игры для объявления («по субботам, 19:00 МСК»).
+`frequency` принимает `DAILY`, `WEEKLY`, `BIWEEKLY` или `MONTHLY`; `daysOfWeek` допустимы только у
+`WEEKLY` и `BIWEEKLY`; `timeOfDay` — время начала по Москве в формате `HH:mm`. Дни и время можно не
+указывать. Сессии расписание не создаёт. При правке отсутствие `schedule` сохраняет текущее
+расписание, а объект без `frequency` снимает его.
 
 `durationType` принимает `ONE_SHOT` или `CAMPAIGN`. В игре обязательно указывается только тип
 стоимости: `costType: FREE` или `costType: PAID`. Конкретная сумма и условия оплаты задаются

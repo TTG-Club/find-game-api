@@ -10,6 +10,7 @@ import club.ttg.findgame.game.api.CreateGameRequest;
 import club.ttg.findgame.notification.NotificationService;
 import club.ttg.findgame.notification.NotificationType;
 import club.ttg.findgame.game.api.GameResponse;
+import club.ttg.findgame.game.api.GameSchedule;
 import club.ttg.findgame.game.api.NextGameSessionResponse;
 import club.ttg.findgame.registration.GameRegistration;
 import club.ttg.findgame.game.api.GameSearchFilter;
@@ -143,6 +144,7 @@ public class GameService {
         String customSystem = resolveCustomSystem(request.system(), request.customSystem());
         validateDefaultPrice(request.costType(), request.priceAmount(),
                 request.priceCurrency(), request.paymentType());
+        validateSchedule(request.schedule());
         enforceMaxPlayersLimit(username, request.maxPlayers());
         enforceActiveGameLimit(masterId, username);
 
@@ -151,6 +153,7 @@ public class GameService {
         game.setGenres(genreService.resolve(request.genres()));
         game.setCustomGenre(stripToNull(request.customGenre()));
         game.setOnlinePlatform(resolveOnlinePlatform(request.type(), request.onlinePlatform(), null));
+        applySchedule(game, request.schedule());
         game.setMasterId(masterId);
         game.setStatus(GameStatus.OPEN);
         if (game.getVisibility() == GameVisibility.PRIVATE) {
@@ -198,6 +201,7 @@ public class GameService {
         validateDetails(request.type(), request.city(), request.venue(), request.minAge(), request.maxAge());
         requireGameSystem(request.system());
         String customSystem = resolveCustomSystem(request.system(), request.customSystem());
+        validateSchedule(request.schedule());
         enforceMaxPlayersLimit(username, request.maxPlayers());
         validateCostTypeChange(game, request.costType());
         validatePlayerCountChange(gameId, request.playersToStart(), request.maxPlayers());
@@ -215,6 +219,7 @@ public class GameService {
         if (request.contactMessengers() != null) {
             game.setContactMessengers(request.contactMessengers());
         }
+        applySchedule(game, request.schedule());
         applyVisibilityChange(game, previousVisibility);
         game.markActive(Instant.now());
 
@@ -902,6 +907,40 @@ public class GameService {
         if (minAge != null && maxAge != null && minAge > maxAge) {
             throw new InvalidGameDetailsException("Минимальный возраст не может превышать максимальный");
         }
+    }
+
+    /**
+     * Дни недели есть только у недельного ритма, а дни и время без
+     * периодичности игроку ничего не говорят.
+     */
+    private static void validateSchedule(GameSchedule schedule) {
+        if (schedule == null) {
+            return;
+        }
+        boolean hasDays = schedule.daysOfWeek() != null && !schedule.daysOfWeek().isEmpty();
+        if (schedule.frequency() == null) {
+            if (hasDays || schedule.timeOfDay() != null) {
+                throw new InvalidGameDetailsException("Укажите, как часто проходит игра");
+            }
+            return;
+        }
+        if (hasDays && !schedule.frequency().allowsDaysOfWeek()) {
+            throw new InvalidGameDetailsException(
+                    "Дни недели можно указать только у игры раз в неделю или раз в две недели");
+        }
+    }
+
+    /**
+     * Переносит расписание в игру. Старый клиент поле не присылает — текущее
+     * расписание остаётся; объект без периодичности его снимает.
+     */
+    private static void applySchedule(Game game, GameSchedule schedule) {
+        if (schedule == null) {
+            return;
+        }
+        game.setScheduleFrequency(schedule.frequency());
+        game.setScheduleDays(schedule.daysOfWeek());
+        game.setScheduleTime(schedule.timeOfDay());
     }
 
     /**

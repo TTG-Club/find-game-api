@@ -108,7 +108,9 @@ public record GameResponse(
          * Мессенджеры, один из которых игрок указывает в заявке, чтобы мастер
          * мог с ним связаться. Пусто — контакты в заявке не нужны.
          */
-        Set<ContactMessenger> contactMessengers
+        Set<ContactMessenger> contactMessengers,
+        /** Обычное расписание игры; {@code null} — мастер его не указал. */
+        GameSchedule schedule
 ) {
 
     /**
@@ -124,7 +126,7 @@ public record GameResponse(
                 status, recruitmentClosed, durationType,
                 costType, visibility, null, createdAt, listPositionAt, updatedAt, deletedAt, deletionReason,
                 nextSession, myRegistrationStatus, onlinePlatform, customSystem, customGenre, hasVirtualTable,
-                priceAmount, priceCurrency, paymentType, null, contactMessengers);
+                priceAmount, priceCurrency, paymentType, null, contactMessengers, schedule);
     }
 
     /**
@@ -140,7 +142,7 @@ public record GameResponse(
                 status, recruitmentClosed, durationType,
                 costType, visibility, inviteCode, createdAt, listPositionAt, updatedAt, deletedAt, deletionReason,
                 nextSession, myRegistrationStatus, onlinePlatform, customSystem, customGenre, hasVirtualTable,
-                priceAmount, priceCurrency, paymentType, autoCancelAt, contactMessengers);
+                priceAmount, priceCurrency, paymentType, autoCancelAt, contactMessengers, schedule);
     }
 
     /** Дополняет карточку сведениями, загруженными одним запросом на всю страницу. */
@@ -153,6 +155,6 @@ public record GameResponse(
                 status, recruitmentClosed, durationType,
                 costType, visibility, inviteCode, createdAt, listPositionAt, updatedAt, deletedAt, deletionReason,
                 session, registrationStatus, onlinePlatform, customSystem, customGenre, hasVirtualTable,
-                priceAmount, priceCurrency, paymentType, autoCancelAt, contactMessengers);
+                priceAmount, priceCurrency, paymentType, autoCancelAt, contactMessengers, schedule);
     }
 }

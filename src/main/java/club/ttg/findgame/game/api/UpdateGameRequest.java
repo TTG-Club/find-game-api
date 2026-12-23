@@ -9,6 +9,7 @@ import club.ttg.findgame.game.GameType;
 import club.ttg.findgame.game.GameVisibility;
 import club.ttg.findgame.session.SessionPaymentType;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
@@ -115,6 +116,10 @@ public record UpdateGameRequest(
 
         @Size(max = 4)
         @Schema(description = "Мессенджеры, один из которых игрок обязан указать в заявке; без значения сохраняются текущие, пустой список снимает требование", example = "[\"TELEGRAM\", \"DISCORD\"]")
-        Set<@NotNull ContactMessenger> contactMessengers
+        Set<@NotNull ContactMessenger> contactMessengers,
+
+        @Valid
+        @Schema(description = "Обычное расписание игры; без значения сохраняется текущее, объект без frequency снимает его")
+        GameSchedule schedule
 ) {
 }

@@ -131,3 +131,5 @@ databaseChangeLog:
       file: db/changelog/changes/065-create-game-invitations.sql
   - include:
       file: db/changelog/changes/066-game-join-code.sql
+  - include:
+      file: db/changelog/changes/067-add-game-schedule.sql
