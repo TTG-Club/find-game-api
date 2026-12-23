@@ -171,6 +171,7 @@ curl -X POST http://localhost:8080/api/v1/games \
     "system": "DND_2024",
     "imageUrl": "https://cdn.example.org/games/strahd.jpg",
     "virtualTableUrl": "https://vtt.example.org/games/curse-of-strahd",
+    "masterChatUrl": "https://t.me/master",
     "genres": ["Готическое фэнтези", "Хоррор"],
     "description": "Готическая кампания по Равенлофту",
     "requirements": "18+, стабильное участие по субботам",
@@ -200,7 +201,8 @@ curl -X POST http://localhost:8080/api/v1/games \
 
 Ссылки собранной группы — `virtualTableUrl` и `gameChatUrl` — приходят только мастеру и принятым
 игрокам; в выдаче поиска их нет ни у кого. Остальные видят `hasVirtualTable`: мастер стол указал, и
-ссылка откроется после принятия заявки. `masterChatUrl` открыт всем.
+ссылка откроется после принятия заявки. `masterChatUrl` открыт всем и обязателен
+при создании и правке игры; у старых игр его может не быть.
 
 Каждый ответ об игре несёт два числа занятости: `takenSeats` — сколько мест занято в ближайшей
 предстоящей сессии, и `approvedSeats` — сколько из них мастер подтвердил. Разница между ними —

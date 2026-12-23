@@ -45,8 +45,9 @@ public record UpdateGameRequest(
         @Schema(example = "https://vtt.example.org/games/curse-of-strahd")
         String virtualTableUrl,
 
+        @NotBlank(message = "Укажите ссылку для связи с мастером")
         @URL @Size(max = 2048)
-        @Schema(example = "https://t.me/master")
+        @Schema(description = "Контакт мастера: по ссылке с ним связываются до заявки", example = "https://t.me/master")
         String masterChatUrl,
 
         @URL @Size(max = 2048)
