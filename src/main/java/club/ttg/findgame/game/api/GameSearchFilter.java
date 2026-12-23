@@ -7,6 +7,8 @@ import club.ttg.findgame.game.GameType;
 import club.ttg.findgame.game.Genre;
 import club.ttg.findgame.game.InvalidGameDetailsException;
 
+import java.time.DayOfWeek;
+import java.time.LocalTime;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -53,13 +55,26 @@ public record GameSearchFilter(
          * отбор имеет смысл лишь для вошедшего: гостю отмечать нечем, и
          * выдача для него пуста.
          */
-        Boolean favorite
+        Boolean favorite,
+        /**
+         * Дни недели из расписания игры: подходит игра, которая собирается
+         * хотя бы в один из них. Ежедневная игра подходит под любой день, а
+         * игра без указанных дней в такой отбор не попадает.
+         */
+        Set<DayOfWeek> scheduleDays,
+        /**
+         * Границы обычного времени начала по Москве, включительно. Начало
+         * позже конца означает промежуток через полночь: с 22:00 до 02:00.
+         */
+        LocalTime scheduleTimeFrom,
+        LocalTime scheduleTimeTo
 ) {
 
     public static GameSearchFilter empty() {
         return new GameSearchFilter(
                 null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null,
+                null, null, null);
     }
 
     public GameSearchFilter {
@@ -77,6 +92,7 @@ public record GameSearchFilter(
         excludedStatuses = immutable(excludedStatuses);
         cities = normalizeCities(cities);
         excludedCities = normalizeCities(excludedCities);
+        scheduleDays = immutable(scheduleDays);
 
         if (minAge != null && maxAge != null && minAge > maxAge) {
             throw new InvalidGameDetailsException("Минимальный возраст поиска не может превышать максимальный");

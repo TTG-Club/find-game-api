@@ -10,6 +10,8 @@ import jakarta.persistence.criteria.Root;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.Test;
 
+import java.time.DayOfWeek;
+import java.time.LocalTime;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -36,7 +38,8 @@ class GameSpecificationsQueryTest {
         GameSearchFilter filter = new GameSearchFilter(
                 null, null, Set.of("Хоррор", Genre.HOMEBREW), Set.of("Вестерн"),
                 null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null,
+                Set.of(DayOfWeek.SATURDAY), LocalTime.of(22, 0), LocalTime.of(2, 0));
 
         try (var sessionFactory = configuration.buildSessionFactory();
              var session = sessionFactory.openSession()) {

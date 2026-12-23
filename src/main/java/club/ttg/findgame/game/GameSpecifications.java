@@ -13,6 +13,8 @@ import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.time.DayOfWeek;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -66,6 +68,10 @@ final class GameSpecifications {
             if (filter.maxAge() != null) {
                 predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("maxAge"), filter.maxAge()));
             }
+
+            addScheduleDays(predicates, root, criteriaBuilder, filter.scheduleDays());
+            addScheduleTime(
+                    predicates, root, criteriaBuilder, filter.scheduleTimeFrom(), filter.scheduleTimeTo());
 
             if (Boolean.TRUE.equals(filter.favorite())) {
                 // Гостю отмечать нечем, и подставлять ему чужие отметки не из
@@ -258,6 +264,53 @@ final class GameSpecifications {
         }
         Predicate matches = root.get(attribute).in(values);
         predicates.add(excluded ? criteriaBuilder.not(matches) : matches);
+    }
+
+    /** Игра подходит, если собирается ежедневно или хотя бы в один из дней. */
+    private static void addScheduleDays(
+            List<Predicate> predicates,
+            Root<Game> root,
+            CriteriaBuilder criteriaBuilder,
+            Set<DayOfWeek> days
+    ) {
+        if (days.isEmpty()) {
+            return;
+        }
+
+        List<Predicate> matches = new ArrayList<>();
+        matches.add(criteriaBuilder.equal(root.get("scheduleFrequency"), GameScheduleFrequency.DAILY));
+        for (DayOfWeek day : days) {
+            matches.add(criteriaBuilder.isMember(day, root.<Set<DayOfWeek>>get("scheduleDays")));
+        }
+        predicates.add(criteriaBuilder.or(matches.toArray(Predicate[]::new)));
+    }
+
+    /**
+     * Отбор по обычному времени начала. Игра без времени не проходит: сравнение
+     * с пустым значением ложно.
+     */
+    private static void addScheduleTime(
+            List<Predicate> predicates,
+            Root<Game> root,
+            CriteriaBuilder criteriaBuilder,
+            LocalTime from,
+            LocalTime to
+    ) {
+        List<Predicate> bounds = new ArrayList<>();
+        if (from != null) {
+            bounds.add(criteriaBuilder.greaterThanOrEqualTo(root.get("scheduleTime"), from));
+        }
+        if (to != null) {
+            bounds.add(criteriaBuilder.lessThanOrEqualTo(root.get("scheduleTime"), to));
+        }
+        if (bounds.isEmpty()) {
+            return;
+        }
+
+        // Промежуток через полночь — это «не раньше начала или не позже конца».
+        boolean crossesMidnight = from != null && to != null && from.isAfter(to);
+        Predicate[] conditions = bounds.toArray(Predicate[]::new);
+        predicates.add(crossesMidnight ? criteriaBuilder.or(conditions) : criteriaBuilder.and(conditions));
     }
 
     private static void addCities(

@@ -62,7 +62,8 @@ class GameSpecificationsTest {
         GameSearchFilter filter = new GameSearchFilter(
                 null, null, null, null, null, Set.of(GameType.TEXT),
                 null, null, null, null, null, null,
-                null, null, null, 18, 30, null, null, null);
+                null, null, null, 18, 30, null, null, null,
+                null, null, null);
         Specification<Game> specification = GameSpecifications.publicGames(filter, null);
 
         Predicate result = specification.toPredicate(root, query, criteriaBuilder);
@@ -105,7 +106,8 @@ class GameSpecificationsTest {
 
         GameSearchFilter filter = new GameSearchFilter(
                 null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, 1, 2, null);
+                null, null, null, null, null, null, null, 1, 2, null,
+                null, null, null);
         Specification<Game> specification = GameSpecifications.publicGames(filter, null);
 
         specification.toPredicate(root, query, criteriaBuilder);
