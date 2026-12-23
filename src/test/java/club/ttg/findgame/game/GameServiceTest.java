@@ -2,6 +2,7 @@ package club.ttg.findgame.game;
 
 import club.ttg.findgame.account.AuthAccountClient;
 import club.ttg.findgame.account.UnverifiedEmailException;
+import club.ttg.findgame.contact.ContactLinkChecker;
 import club.ttg.findgame.follow.FollowService;
 import club.ttg.findgame.game.api.CreateGameRequest;
 import club.ttg.findgame.notification.NotificationService;
@@ -49,6 +50,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -90,6 +92,9 @@ class GameServiceTest {
 
     @Mock
     private NotificationService notificationService;
+
+    @Mock
+    private ContactLinkChecker contactLinkChecker;
 
     /** Токен запроса: им сервис спрашивает состояние учётной записи у auth-service. */
     private static final String ACCESS_TOKEN = "access-token";
@@ -393,6 +398,45 @@ class GameServiceTest {
     }
 
     @Test
+    void rejectsNewGameWithMissingContact() {
+        GameService service = service();
+        when(contactLinkChecker.isMissing("https://t.me/master")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(
+                UUID.randomUUID(), "game-master", ACCESS_TOKEN, request(3, 5, GameVisibility.PUBLIC)))
+                .isInstanceOf(InvalidGameDetailsException.class)
+                .hasMessageContaining("Контакт мастера не найден");
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void checksContactOnEditOnlyWhenItChanges() {
+        UUID masterId = UUID.randomUUID();
+        UUID gameId = UUID.randomUUID();
+        UpdateGameRequest request = updateRequest();
+        Game game = editableGame(gameId, masterId);
+        game.setCostType(request.costType());
+        game.setMasterChatUrl("https://t.me/previous");
+        GameService service = service();
+        when(repository.findByIdForUpdate(gameId)).thenReturn(Optional.of(game));
+        when(contactLinkChecker.isMissing(request.masterChatUrl())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.update(masterId, "game-master", gameId, request))
+                .isInstanceOf(InvalidGameDetailsException.class)
+                .hasMessageContaining("Контакт мастера не найден");
+        verify(repository, never()).save(any());
+
+        // Тот же контакт правку не задерживает, даже если мессенджер его уже не находит.
+        game.setMasterChatUrl(request.masterChatUrl());
+        when(repository.save(game)).thenReturn(game);
+
+        service.update(masterId, "game-master", gameId, request);
+
+        verify(repository).save(game);
+        verify(contactLinkChecker, times(1)).isMissing(any());
+    }
+
+    @Test
     void rejectsPlayersToStartGreaterThanMaximum() {
         GameService service = service();
 
@@ -674,7 +718,8 @@ class GameServiceTest {
                 registrationRepository,
                 followService,
                 notificationService,
-                invitationRepository);
+                invitationRepository,
+                contactLinkChecker);
     }
 
     @Test

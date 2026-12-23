@@ -2,6 +2,7 @@ package club.ttg.findgame.game;
 
 import club.ttg.findgame.account.AuthAccountClient;
 import club.ttg.findgame.account.UnverifiedEmailException;
+import club.ttg.findgame.contact.ContactLinkChecker;
 import club.ttg.findgame.follow.FollowService;
 import club.ttg.findgame.invitation.GameInvitationRepository;
 import club.ttg.findgame.invitation.InvitationStatus;
@@ -102,6 +103,7 @@ public class GameService {
     private final FollowService followService;
     // Об исходе игры её состав узнаёт уведомлением.
     private final NotificationService notificationService;
+    private final ContactLinkChecker contactLinkChecker;
 
     public GameService(
             GameRepository repository,
@@ -116,7 +118,8 @@ public class GameService {
             GameRegistrationRepository registrationRepository,
             FollowService followService,
             NotificationService notificationService,
-            GameInvitationRepository invitationRepository
+            GameInvitationRepository invitationRepository,
+            ContactLinkChecker contactLinkChecker
     ) {
         this.repository = repository;
         this.gameSystemRepository = gameSystemRepository;
@@ -131,6 +134,7 @@ public class GameService {
         this.followService = followService;
         this.notificationService = notificationService;
         this.invitationRepository = invitationRepository;
+        this.contactLinkChecker = contactLinkChecker;
     }
 
     @Transactional
@@ -146,6 +150,7 @@ public class GameService {
                 request.priceCurrency(), request.paymentType());
         validateSchedule(request.schedule());
         enforceMaxPlayersLimit(username, request.maxPlayers());
+        requireExistingContact(request.masterChatUrl());
         enforceActiveGameLimit(masterId, username);
 
         Game game = mapper.toEntity(request);
@@ -205,6 +210,11 @@ public class GameService {
         enforceMaxPlayersLimit(username, request.maxPlayers());
         validateCostTypeChange(game, request.costType());
         validatePlayerCountChange(gameId, request.playersToStart(), request.maxPlayers());
+        // Прежний контакт не перепроверяется: сбой у мессенджера или истёкшее
+        // приглашение не должны мешать править остальное.
+        if (!Objects.equals(game.getMasterChatUrl(), request.masterChatUrl())) {
+            requireExistingContact(request.masterChatUrl());
+        }
         applyDefaultPrice(game, request);
 
         GameVisibility previousVisibility = game.getVisibility();
@@ -224,6 +234,14 @@ public class GameService {
         game.markActive(Instant.now());
 
         return toOwnerResponse(repository.save(game));
+    }
+
+    /** Не пропускает контакт, о котором мессенджер ответил, что такого нет. */
+    private void requireExistingContact(String masterChatUrl) {
+        if (contactLinkChecker.isMissing(masterChatUrl)) {
+            throw new InvalidGameDetailsException(
+                    "Контакт мастера не найден: проверьте ссылку, возможно, в ней опечатка или приглашение истекло");
+        }
     }
 
     private void requireGameSystem(String code) {
