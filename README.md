@@ -368,7 +368,8 @@ GET /api/v1/games?excludeType=TEXT&minAge=18&maxAge=30
 ```
 
 Поддерживаются фильтры `system`, `genre`, `type`, `durationType`, `costType`, `status`, `city`,
-`crossplayAllowed`, `minAge`, `maxAge`, `maxFreeSeats` и `maxSeatsToStart`.
+`crossplayAllowed`, `minAge`, `maxAge`, `maxFreeSeats`, `maxSeatsToStart`,
+`scheduleDay`, `scheduleTimeFrom` и `scheduleTimeTo`.
 Для категориальных фильтров доступны исключающие
 варианты `excludeSystem`, `excludeGenre`, `excludeType`, `excludeDurationType`, `excludeCostType`,
 `excludeStatus` и `excludeCity`. Жанр ищется по названию без учёта регистра, а значение
@@ -380,6 +381,16 @@ GET /api/v1/games?excludeType=TEXT&minAge=18&maxAge=30
 `minAge` означает, что минимальный возраст самой игры должен быть не меньше указанного;
 `maxAge` — что максимальный возраст игры должен быть не больше указанного. Игры без
 соответствующей заявленной границы в такой возрастной фильтр не попадают.
+
+`scheduleDay`, `scheduleTimeFrom` и `scheduleTimeTo` ищут по обычному расписанию игры (`schedule`):
+
+```text
+GET /api/v1/games?scheduleDay=SATURDAY,SUNDAY&scheduleTimeFrom=18:00&scheduleTimeTo=22:00
+```
+
+Дни объединяются через `OR`, ежедневная игра подходит под любой день. Время — московское, `HH:mm`,
+границы включительно; начало позже конца означает промежуток через полночь (`22:00`–`02:00`). Игры,
+у которых дни или время не указаны, в соответствующий отбор не попадают.
 
 `maxFreeSeats` оставляет игры, в которых свободно не больше указанного числа мест, а
 `maxSeatsToStart` — те, которым до `playersToStart` не хватает не больше указанного числа

@@ -13,6 +13,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.data.domain.Page;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -29,6 +30,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.DayOfWeek;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -90,6 +93,9 @@ public class GameController {
             @RequestParam(required = false) @Min(1) @Max(100) Integer maxFreeSeats,
             @RequestParam(required = false) @Min(0) @Max(100) Integer maxSeatsToStart,
             @RequestParam(required = false) Boolean favorite,
+            @RequestParam(required = false) Set<DayOfWeek> scheduleDay,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "HH:mm") LocalTime scheduleTimeFrom,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "HH:mm") LocalTime scheduleTimeTo,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
     ) {
@@ -97,7 +103,7 @@ public class GameController {
                 system, excludeSystem, genre, excludeGenre, type, excludeType,
                 durationType, excludeDurationType, costType, excludeCostType,
                 status, excludeStatus, city, excludeCity, crossplayAllowed, minAge, maxAge,
-                maxFreeSeats, maxSeatsToStart, favorite);
+                maxFreeSeats, maxSeatsToStart, favorite, scheduleDay, scheduleTimeFrom, scheduleTimeTo);
         return service.findPublic(filter, page, size, jwt == null ? null : UUID.fromString(jwt.getSubject()));
     }
 

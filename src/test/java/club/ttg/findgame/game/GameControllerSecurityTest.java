@@ -18,6 +18,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.DayOfWeek;
+import java.time.LocalTime;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
@@ -78,7 +80,10 @@ class GameControllerSecurityTest {
                         .param("excludeType", "TEXT")
                         .param("costType", "FREE")
                         .param("minAge", "18")
-                        .param("maxAge", "30"))
+                        .param("maxAge", "30")
+                        .param("scheduleDay", "SATURDAY,SUNDAY")
+                        .param("scheduleTimeFrom", "18:00")
+                        .param("scheduleTimeTo", "22:30"))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<GameSearchFilter> captor = ArgumentCaptor.forClass(GameSearchFilter.class);
@@ -91,6 +96,9 @@ class GameControllerSecurityTest {
         assertThat(filter.costTypes()).containsExactly(GameCostType.FREE);
         assertThat(filter.minAge()).isEqualTo(18);
         assertThat(filter.maxAge()).isEqualTo(30);
+        assertThat(filter.scheduleDays()).containsExactlyInAnyOrder(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY);
+        assertThat(filter.scheduleTimeFrom()).isEqualTo(LocalTime.of(18, 0));
+        assertThat(filter.scheduleTimeTo()).isEqualTo(LocalTime.of(22, 30));
     }
 
     @Test
