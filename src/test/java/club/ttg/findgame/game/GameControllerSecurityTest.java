@@ -6,6 +6,8 @@ import club.ttg.findgame.game.api.GameSearchFilter;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -375,6 +377,30 @@ class GameControllerSecurityTest {
         verify(service, never()).create(any(), any(), any(), any());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "\"\"", "\"   \""})
+    void gameWithoutMasterContactIsRejected(String contact) throws Exception {
+        // Без контакта игроку не через что задать вопрос мастеру до заявки.
+        String body = validRequest().replace("\"https://t.me/master\"", contact);
+        String token = "Bearer " + issueToken(UUID.randomUUID());
+
+        mockMvc.perform(post("/api/v1/games")
+                        .header(HttpHeaders.AUTHORIZATION, token)
+                        .contentType("application/json")
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.masterChatUrl").isNotEmpty());
+        mockMvc.perform(put("/api/v1/games/{gameId}", UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, token)
+                        .contentType("application/json")
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.masterChatUrl").isNotEmpty());
+
+        verify(service, never()).create(any(), any(), any(), any());
+        verify(service, never()).update(any(), any(), any(), any());
+    }
+
     @Test
     void malformedTokenIsRejected() throws Exception {
         mockMvc.perform(post("/api/v1/games")
@@ -567,6 +593,7 @@ class GameControllerSecurityTest {
                   "system": "DND_2024",
                   "description": "Готическая кампания",
                   "requirements": "Стабильное участие",
+                  "masterChatUrl": "https://t.me/master",
                   "type": "ONLINE",
                   "playersToStart": 3,
                   "maxPlayers": 5,

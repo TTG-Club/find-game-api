@@ -115,6 +115,16 @@ telegram:
   # Адрес Bot API: с сервера в России api.telegram.org недоступен — указывается прокси.
   api-url: ${TELEGRAM_API_URL:https://api.telegram.org}
 
+# Есть ли по ссылке мастера живой контакт. Без ответа мессенджера игра сохраняется.
+contact-check:
+  enabled: ${CONTACT_CHECK_ENABLED:true}
+  # Адрес страниц t.me (не Bot API): с сервера в России нужен прокси, иначе проверка Telegram пропускается.
+  telegram-url: ${CONTACT_CHECK_TELEGRAM_URL:https://t.me}
+  # Тот же адрес, что у публикаций: прокси должен пропускать GET /api/v10/invites/*.
+  discord-url: ${DISCORD_API_URL:https://discord.com}
+  connect-timeout: ${CONTACT_CHECK_CONNECT_TIMEOUT:1s}
+  read-timeout: ${CONTACT_CHECK_READ_TIMEOUT:3s}
+
 # Те же ключ и сообщество, что в core-api; ID из админки заменяет VK_GROUP_ID и шифруется в базе.
 vk:
   access-token: ${VK_ACCESS_TOKEN:}
