@@ -7,6 +7,7 @@ import club.ttg.findgame.game.api.CreateGameRequest;
 import club.ttg.findgame.notification.NotificationService;
 import club.ttg.findgame.notification.NotificationType;
 import club.ttg.findgame.game.api.GameResponse;
+import club.ttg.findgame.game.api.GameSchedule;
 import club.ttg.findgame.game.api.GameSearchFilter;
 import club.ttg.findgame.game.api.UpdateGameRequest;
 import club.ttg.findgame.registration.GameSeatCount;
@@ -35,7 +36,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.Optional;
 import java.util.UUID;
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -412,7 +415,7 @@ class GameServiceTest {
                 source.startingLevel(), source.crossplayAllowed(), source.requiresCompletePlayerProfile(),
                 source.durationType(), source.costType(),
                 source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
-                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers(), source.schedule());
 
         assertThatThrownBy(() -> service.create(UUID.randomUUID(), "game-master", ACCESS_TOKEN, request))
                 .isInstanceOf(InvalidGameDetailsException.class);
@@ -432,7 +435,7 @@ class GameServiceTest {
                 source.startingLevel(), source.crossplayAllowed(), source.requiresCompletePlayerProfile(),
                 source.durationType(), source.costType(),
                 source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
-                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers(), source.schedule());
 
         // Онлайн собирается по ссылке: адрес стола ему не нужен.
         assertThatThrownBy(() -> service.create(UUID.randomUUID(), "game-master", ACCESS_TOKEN, request))
@@ -1035,7 +1038,7 @@ class GameServiceTest {
                 source.durationType(),
                 source.costType(), source.visibility(), source.onlinePlatform(),
                 source.customSystem(), source.customGenre(),
-                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers(), source.schedule());
     }
 
     @Test
@@ -1065,7 +1068,7 @@ class GameServiceTest {
                 source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
                 true, source.durationType(), source.costType(), source.visibility(), source.onlinePlatform(),
                 source.customSystem(), source.customGenre(),
-                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers(), source.schedule());
 
         GameResponse response = service().create(
                 UUID.randomUUID(), "game-master", ACCESS_TOKEN, request);
@@ -1106,7 +1109,7 @@ class GameServiceTest {
                 source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
                 source.requiresCompletePlayerProfile(), source.durationType(), GameCostType.FREE,
                 source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
-                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers(), source.schedule());
 
         assertThatThrownBy(() -> service().create(UUID.randomUUID(), "game-master", ACCESS_TOKEN, request))
                 .isInstanceOf(InvalidGameDetailsException.class);
@@ -1162,7 +1165,7 @@ class GameServiceTest {
                 source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
                 source.requiresCompletePlayerProfile(), source.durationType(), source.costType(),
                 source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
-                amount, currency, paymentType, source.contactMessengers());
+                amount, currency, paymentType, source.contactMessengers(), source.schedule());
     }
 
     /** Правка платной игры с заданной ценой: остальное совпадает с игрой. */
@@ -1177,7 +1180,103 @@ class GameServiceTest {
                 source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
                 source.requiresCompletePlayerProfile(), source.durationType(), GameCostType.PAID,
                 source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
-                amount, currency, paymentType, source.contactMessengers());
+                amount, currency, paymentType, source.contactMessengers(), source.schedule());
+    }
+
+    @Test
+    void createsGameWithSchedule() {
+        when(repository.save(any(Game.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        GameSchedule schedule = new GameSchedule(GameScheduleFrequency.WEEKLY,
+                Set.of(DayOfWeek.SUNDAY, DayOfWeek.WEDNESDAY), LocalTime.of(19, 0));
+
+        GameResponse response = service().create(UUID.randomUUID(), "game-master", ACCESS_TOKEN,
+                withSchedule(request(3, 5, GameVisibility.PUBLIC), schedule));
+
+        assertThat(response.schedule().frequency()).isEqualTo(GameScheduleFrequency.WEEKLY);
+        assertThat(response.schedule().daysOfWeek()).containsExactly(DayOfWeek.WEDNESDAY, DayOfWeek.SUNDAY);
+        assertThat(response.schedule().timeOfDay()).isEqualTo(LocalTime.of(19, 0));
+        assertThat(response.copyWithoutInviteCode().copyWithoutMemberLinks().withOverview(null, null).schedule())
+                .isEqualTo(response.schedule());
+    }
+
+    @Test
+    void createsGameWithoutSchedule() {
+        when(repository.save(any(Game.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        GameResponse response = service().create(UUID.randomUUID(), "game-master", ACCESS_TOKEN,
+                request(3, 5, GameVisibility.PUBLIC));
+
+        assertThat(response.schedule()).isNull();
+    }
+
+    @Test
+    void rejectsContradictorySchedule() {
+        List<GameSchedule> invalid = List.of(
+                new GameSchedule(GameScheduleFrequency.DAILY, Set.of(DayOfWeek.MONDAY), null),
+                new GameSchedule(GameScheduleFrequency.MONTHLY, Set.of(DayOfWeek.MONDAY), null),
+                new GameSchedule(null, Set.of(DayOfWeek.MONDAY), null),
+                new GameSchedule(null, null, LocalTime.of(19, 0)));
+
+        for (GameSchedule schedule : invalid) {
+            CreateGameRequest request = withSchedule(request(3, 5, GameVisibility.PUBLIC), schedule);
+            assertThatThrownBy(() -> service().create(UUID.randomUUID(), "game-master", ACCESS_TOKEN, request))
+                    .isInstanceOf(InvalidGameDetailsException.class);
+        }
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void updateKeepsReplacesAndClearsSchedule() {
+        UUID masterId = UUID.randomUUID();
+        UUID gameId = UUID.randomUUID();
+        Game game = editableGame(gameId, masterId);
+        game.setScheduleFrequency(GameScheduleFrequency.WEEKLY);
+        game.setScheduleDays(Set.of(DayOfWeek.SATURDAY));
+        game.setScheduleTime(LocalTime.of(19, 0));
+        when(repository.findByIdForUpdate(gameId)).thenReturn(Optional.of(game));
+        when(repository.save(game)).thenReturn(game);
+
+        // Старый клиент о расписании не знает и стирать его не должен.
+        GameResponse kept = service().update(masterId, "game-master", gameId, updateRequest());
+        assertThat(kept.schedule().daysOfWeek()).containsExactly(DayOfWeek.SATURDAY);
+
+        GameResponse monthly = service().update(masterId, "game-master", gameId,
+                scheduleUpdate(new GameSchedule(GameScheduleFrequency.MONTHLY, null, null)));
+        assertThat(monthly.schedule())
+                .isEqualTo(new GameSchedule(GameScheduleFrequency.MONTHLY, Set.of(), null));
+
+        GameResponse cleared = service().update(masterId, "game-master", gameId,
+                scheduleUpdate(new GameSchedule(null, null, null)));
+        assertThat(cleared.schedule()).isNull();
+    }
+
+    private CreateGameRequest withSchedule(CreateGameRequest source, GameSchedule schedule) {
+        return new CreateGameRequest(
+                source.title(), source.system(), source.imageUrl(), source.virtualTableUrl(),
+                source.masterChatUrl(), source.gameChatUrl(), source.genres(),
+                source.description(), source.requirements(), source.allowedSources(), source.type(),
+                source.city(), source.venue(), source.playersToStart(), source.maxPlayers(),
+                source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
+                source.requiresCompletePlayerProfile(), source.durationType(), source.costType(),
+                source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
+                source.priceAmount(), source.priceCurrency(), source.paymentType(),
+                source.contactMessengers(), schedule);
+    }
+
+    /** Правка с заданным расписанием: остальное совпадает с игрой. */
+    private UpdateGameRequest scheduleUpdate(GameSchedule schedule) {
+        UpdateGameRequest source = updateRequest();
+
+        return new UpdateGameRequest(
+                source.title(), source.system(), source.imageUrl(), source.virtualTableUrl(),
+                source.masterChatUrl(), source.gameChatUrl(), source.genres(),
+                source.description(), source.requirements(), source.allowedSources(), source.type(),
+                source.city(), source.venue(), source.playersToStart(), source.maxPlayers(),
+                source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
+                source.requiresCompletePlayerProfile(), source.durationType(), source.costType(),
+                source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
+                source.priceAmount(), source.priceCurrency(), source.paymentType(),
+                source.contactMessengers(), schedule);
     }
 
     @Test
@@ -1193,7 +1292,7 @@ class GameServiceTest {
                 source.requiresCompletePlayerProfile(), source.durationType(), source.costType(),
                 source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
                 source.priceAmount(), source.priceCurrency(), source.paymentType(),
-                Set.of(ContactMessenger.TELEGRAM, ContactMessenger.DISCORD));
+                Set.of(ContactMessenger.TELEGRAM, ContactMessenger.DISCORD), source.schedule());
 
         GameResponse response = service().create(
                 UUID.randomUUID(), "game-master", ACCESS_TOKEN, request);
@@ -1283,7 +1382,7 @@ class GameServiceTest {
                 null,
                 GameDurationType.CAMPAIGN,
                 GameCostType.FREE,
-                GameVisibility.PUBLIC, platform, null, null, null, null, null, null);
+                GameVisibility.PUBLIC, platform, null, null, null, null, null, null, null);
     }
 
     private Game raisableGame(UUID masterId, Instant listPositionAt) {
@@ -1305,7 +1404,7 @@ class GameServiceTest {
                 source.crossplayAllowed(), source.requiresCompletePlayerProfile(), source.durationType(),
                 source.costType(), source.visibility(), source.onlinePlatform(),
                 source.customSystem(), source.customGenre(),
-                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers(), source.schedule());
     }
 
     private CreateGameRequest withSystem(CreateGameRequest source, String system) {
@@ -1317,7 +1416,7 @@ class GameServiceTest {
                 source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
                 source.requiresCompletePlayerProfile(), source.durationType(), source.costType(),
                 source.visibility(), source.onlinePlatform(), source.customSystem(), source.customGenre(),
-                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers(), source.schedule());
     }
 
     private CreateGameRequest withOwnSystemAndGenre(
@@ -1330,7 +1429,7 @@ class GameServiceTest {
                 source.minAge(), source.maxAge(), source.startingLevel(), source.crossplayAllowed(),
                 source.requiresCompletePlayerProfile(), source.durationType(), source.costType(),
                 source.visibility(), source.onlinePlatform(), customSystem, customGenre,
-                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers());
+                source.priceAmount(), source.priceCurrency(), source.paymentType(), source.contactMessengers(), source.schedule());
     }
 
     private CreateGameRequest request(int playersToStart, int maxPlayers, GameVisibility visibility) {
@@ -1365,6 +1464,6 @@ class GameServiceTest {
                 GameCostType.PAID,
                 visibility, platform, null, null,
                 new BigDecimal("1500.00"), "RUB", SessionPaymentType.PREPAYMENT, null
-        );
+        , null);
     }
 }

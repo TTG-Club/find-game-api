@@ -2,6 +2,7 @@ package club.ttg.findgame.game;
 
 import club.ttg.findgame.game.api.CreateGameRequest;
 import club.ttg.findgame.game.api.GameResponse;
+import club.ttg.findgame.game.api.GameSchedule;
 import club.ttg.findgame.game.api.UpdateGameRequest;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -9,6 +10,7 @@ import org.mapstruct.MappingTarget;
 import org.mapstruct.ReportingPolicy;
 
 import java.util.Set;
+import java.util.TreeSet;
 
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
 public interface GameMapper {
@@ -29,6 +31,10 @@ public interface GameMapper {
     @Mapping(target = "genres", ignore = true)
     @Mapping(target = "customSystem", ignore = true)
     @Mapping(target = "customGenre", ignore = true)
+    // Расписание сервис проверяет и переносит сам.
+    @Mapping(target = "scheduleFrequency", ignore = true)
+    @Mapping(target = "scheduleDays", ignore = true)
+    @Mapping(target = "scheduleTime", ignore = true)
     @Mapping(
             target = "crossplayAllowed",
             expression = "java(Boolean.TRUE.equals(request.crossplayAllowed()))"
@@ -63,6 +69,10 @@ public interface GameMapper {
     @Mapping(target = "genres", ignore = true)
     @Mapping(target = "customSystem", ignore = true)
     @Mapping(target = "customGenre", ignore = true)
+    // Расписание сервис проверяет и переносит сам.
+    @Mapping(target = "scheduleFrequency", ignore = true)
+    @Mapping(target = "scheduleDays", ignore = true)
+    @Mapping(target = "scheduleTime", ignore = true)
     // Цену по умолчанию сервис сверяет с платностью и старыми клиентами сам.
     @Mapping(target = "priceAmount", ignore = true)
     @Mapping(target = "priceCurrency", ignore = true)
@@ -80,11 +90,21 @@ public interface GameMapper {
     @Mapping(target = "nextSession", ignore = true)
     @Mapping(target = "myRegistrationStatus", ignore = true)
     @Mapping(target = "genres", source = "game.genres")
+    @Mapping(target = "schedule", expression = "java(toSchedule(game))")
     @Mapping(
             target = "hasVirtualTable",
             expression = "java(game.getVirtualTableUrl() != null && !game.getVirtualTableUrl().isBlank())"
     )
     GameResponse toResponse(Game game, int takenSeats, int approvedSeats);
+
+    /** Расписание с днями в порядке недели; {@code null} — не указано. */
+    default GameSchedule toSchedule(Game game) {
+        if (game.getScheduleFrequency() == null) {
+            return null;
+        }
+        return new GameSchedule(
+                game.getScheduleFrequency(), new TreeSet<>(game.getScheduleDays()), game.getScheduleTime());
+    }
 
     default Set<String> mapGenres(Set<Genre> genres) {
         return genres.stream().map(Genre::getName)
